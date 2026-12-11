@@ -69,7 +69,7 @@ public final class SpellGraphCodec {
                 String[] fields = token.split(",", -1);
                 if (fields.length != 6 || !"N".equals(fields[0])) malformed("node");
                 int id = integer(fields[1], "node id");
-                if (id < 0 || id > 4095 || !ids.add(id)) malformed("duplicate/invalid node id");
+                if (id < 0 || id > SpellGraphDraft.MAX_NODE_ID || !ids.add(id)) malformed("duplicate/invalid node id");
                 SpellWordId word;
                 try { word = SpellWordId.parse(fields[2]); }
                 catch (IllegalArgumentException exception) { throw new SpellValidationException("Unknown graph word"); }
