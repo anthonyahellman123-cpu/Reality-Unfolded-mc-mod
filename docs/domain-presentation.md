@@ -15,3 +15,6 @@ Proposed implementation (presentation and lifecycle details provisional):
 - Do not conflate notification eligibility with actual damage, law activation, immunity, Domain conflict resolution, or reserve drain. In particular, no implicit caster immunity is introduced by suppressing the caster's own entry notification.
 
 No Domain runtime is implemented by this documentation change. Test entry, expansion, non-player-targeting Domains, caster exclusion from notices, repeated ticks, exit/re-entry, and cleanup when the runtime exists.
+
+## HUD placement
+Owner preference: horizontally centered, upper-middle of the screen (x=5, y=7 on a 10×10 bottom-origin coordinate grid). Anchor at 50% of GUI width and 30% of GUI height measured from the top (70% from bottom). Scale with GUI dimensions, not fixed physical pixels. Keep the crosshair and hotbar clear; the exact overlay size, typography and animation remain provisional.
