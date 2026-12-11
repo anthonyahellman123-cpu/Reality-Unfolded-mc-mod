@@ -56,7 +56,7 @@ public final class WordRegistry {
         register(SpellWordId.RELEASE, new ReleaseWord(), "Release", "▷", "FLOW",
             "Consumes an available delayed-release boundary.");
         register(SpellWordId.ACCELERATE, new AccelerateWord(), "Accelerate", "»", "MOTION",
-            "Multiplies current manifestation speed; repeats compose.");
+            "Continuously increases manifestation speed; repeated words compose.");
         register(SpellWordId.GRAVITY, new GravityWord(), "Gravity", "↓", "MOTION",
             "Applies continuous downward influence.");
         register(SpellWordId.ANTI_GRAVITY, new AntiGravityWord(), "Anti Gravity", "↑", "MOTION",
@@ -67,6 +67,10 @@ public final class WordRegistry {
             "Maintains the current manifestation by continuously paying mana.");
         register(SpellWordId.CASTER, new CasterWord(), "Caster", "♙", "CONTEXT",
             "Resolves the casting entity, independent of the current manifestation.");
+        register(SpellWordId.FLOAT, new FloatWord(), "Float", "↔", "MOTION",
+            "Cancels vertical drift and gravitational influence without freezing execution.");
+        register(SpellWordId.DECELERATE, new DecelerateWord(), "Decelerate", "«", "MOTION",
+            "Continuously decreases manifestation speed; opposes ACCELERATE.");
     }
 
     private WordRegistry() {}

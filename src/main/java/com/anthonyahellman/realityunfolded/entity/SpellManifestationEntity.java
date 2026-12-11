@@ -9,6 +9,7 @@ import com.anthonyahellman.realityunfolded.spell.runtime.LinkRuntime;
 import com.anthonyahellman.realityunfolded.spell.runtime.DelayedSpellRuntime;
 import com.anthonyahellman.realityunfolded.spell.runtime.ManifestationLifetime;
 import com.anthonyahellman.realityunfolded.spell.runtime.SustainClock;
+import com.anthonyahellman.realityunfolded.spell.runtime.MotionBehavior;
 import com.anthonyahellman.realityunfolded.mana.ManaData;
 import com.anthonyahellman.realityunfolded.network.ModNetwork;
 import net.minecraft.core.BlockPos;
@@ -40,7 +41,7 @@ import java.util.UUID;
 public abstract class SpellManifestationEntity extends ThrowableProjectile {
     private static final double LEGACY_HOME_RANGE = 16.0D;
     private static final double HOME_STEERING = 0.18D;
-    private static final double MAX_SPEED = 4.0D;
+    private static final double MAX_SPEED = MotionBehavior.MAX_SPEED;
     private static final double GRAVITY_ACCELERATION = 0.035D;
 
     protected SpellProgram program;
@@ -53,6 +54,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     private boolean legacyHomeFallback;
     @Nullable private UUID homingTargetId;
     private int gravityDirection;
+    private int speedTrend;
     private int[] impactContinuations = new int[0];
     private boolean delayed;
     private boolean orphanedDelay;
@@ -109,6 +111,10 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         if (!level().isClientSide() && !delayed) {
             if (homing) steerTowardTarget();
             applyContinuousGravity();
+            if (speedTrend != 0) {
+                setDeltaMovement(MotionBehavior.speedStep(getDeltaMovement(), speedTrend));
+                hasImpulse = true;
+            }
         }
         super.tick();
         if (level().isClientSide()) {
@@ -140,14 +146,19 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     }
 
     public final void accelerate() {
-        Vec3 motion = delayed ? storedDelayMotion : getDeltaMovement();
-        if (motion.lengthSqr() < 0.0001D) motion = new Vec3(0, 0, 0.08D);
-        double speed = Math.min(MAX_SPEED, motion.length() * 1.5D);
-        Vec3 accelerated = motion.normalize().scale(speed);
+        speedTrend = MotionBehavior.adjustTrend(speedTrend, 1);
+    }
+
+    public final void decelerate() {
+        speedTrend = MotionBehavior.adjustTrend(speedTrend, -1);
+    }
+
+    public final void floatInPlace() {
+        gravityDirection = 0;
         if (delayed) {
-            storedDelayMotion = accelerated;
+            storedDelayMotion = MotionBehavior.floatMotion(storedDelayMotion);
         } else {
-            setDeltaMovement(accelerated);
+            setDeltaMovement(MotionBehavior.floatMotion(getDeltaMovement()));
             hasImpulse = true;
         }
     }
@@ -213,6 +224,9 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
             child.homingTargetId = homingTargetId;
             child.legacyHomeFallback = legacyHomeFallback;
             child.gravityDirection = gravityDirection;
+            child.speedTrend = speedTrend;
+            // SPLIT inherits the current speed instead of silently restarting motion.
+            child.setDeltaMovement(direction.scale(Math.min(MAX_SPEED, motion.length())));
             // Each surviving child is a separate persistent effect and must fund itself.
             if (sustain.active() && !child.activateSustain()) continue;
             if (!serverLevel.addFreshEntity(child)) continue;
@@ -311,6 +325,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         tag.putBoolean("homing", homing);
         tag.putBoolean("legacy_home_fallback", legacyHomeFallback);
         tag.putInt("gravity_direction", gravityDirection);
+        tag.putInt("speed_trend", speedTrend);
         tag.putIntArray("impact_continuations", impactContinuations);
         tag.putBoolean("delayed", delayed);
         tag.putBoolean("impact_spent", impactSpent);
@@ -333,7 +348,8 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         basePower = tag.getDouble("base_power");
         homing = tag.getBoolean("homing");
         legacyHomeFallback = tag.getBoolean("legacy_home_fallback");
-        gravityDirection = tag.getInt("gravity_direction");
+        gravityDirection = Integer.compare(tag.getInt("gravity_direction"), 0);
+        speedTrend = MotionBehavior.boundedTrend(tag.getInt("speed_trend"));
         impactContinuations = tag.getIntArray("impact_continuations");
         delayed = tag.getBoolean("delayed");
         impactSpent = tag.getBoolean("impact_spent");
