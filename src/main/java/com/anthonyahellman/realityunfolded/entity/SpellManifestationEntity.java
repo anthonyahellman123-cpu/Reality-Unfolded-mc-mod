@@ -8,12 +8,17 @@ import com.anthonyahellman.realityunfolded.spell.SpellProgram;
 import com.anthonyahellman.realityunfolded.spell.runtime.LinkRuntime;
 import com.anthonyahellman.realityunfolded.spell.runtime.DelayedSpellRuntime;
 import com.anthonyahellman.realityunfolded.spell.runtime.ManifestationLifetime;
+import com.anthonyahellman.realityunfolded.spell.runtime.SustainClock;
+import com.anthonyahellman.realityunfolded.mana.ManaData;
+import com.anthonyahellman.realityunfolded.network.ModNetwork;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -53,6 +58,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     private boolean orphanedDelay;
     private boolean impactSpent;
     private ManifestationLifetime lifetime = new ManifestationLifetime(0);
+    private SustainClock sustain = new SustainClock(false, 0);
     private Vec3 storedDelayMotion = Vec3.ZERO;
 
     protected SpellManifestationEntity(EntityType<? extends SpellManifestationEntity> type, Level level) {
@@ -91,6 +97,15 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
                 return;
             }
         }
+        if (!level().isClientSide() && sustain.active()) {
+            ServerPlayer payer = context(SpellPhase.MANIFESTATION).caster();
+            if (payer == null || !sustain.tick(() -> paySustain(payer))) {
+                SpellDebug.termination(context(SpellPhase.MANIFESTATION), "sustain payment failed");
+                if (payer != null) payer.displayClientMessage(Component.literal("[RU] Sustained manifestation exhausted"), true);
+                discard();
+                return;
+            }
+        }
         if (!level().isClientSide() && !delayed) {
             if (homing) steerTowardTarget();
             applyContinuousGravity();
@@ -101,7 +116,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         } else if (level() instanceof ServerLevel serverLevel) {
             serverParticles(serverLevel);
             LinkRuntime.tickVisuals(serverLevel, this);
-            if (lifetime.tick(delayed, maximumLifetimeTicks())) {
+            if (lifetime.tick(delayed || sustain.active(), maximumLifetimeTicks())) {
                 SpellDebug.termination(context(SpellPhase.MANIFESTATION), "manifestation lifetime expired");
                 discard();
             }
@@ -134,6 +149,21 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
 
     public final void setGravityDirection(int direction) {
         gravityDirection = Integer.compare(direction, 0);
+    }
+
+    public final boolean activateSustain() {
+        if (!(level() instanceof ServerLevel) || impactSpent || isRemoved()) return false;
+        ServerPlayer payer = context(SpellPhase.MANIFESTATION).caster();
+        if (payer == null) return false;
+        return sustain.activate(() -> paySustain(payer));
+    }
+
+    private boolean paySustain(ServerPlayer payer) {
+        // Provisional base of 2 mana per second, scaling with manifestation power.
+        double cost = Math.ceil(2.0D * Math.pow(Math.max(1.0D, basePower), 2));
+        if (!ManaData.get(payer).consume(cost)) return false;
+        ModNetwork.syncMana(payer);
+        return true;
     }
 
     public final void suspendForDelay() {
@@ -178,7 +208,9 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
             child.homingTargetId = homingTargetId;
             child.legacyHomeFallback = legacyHomeFallback;
             child.gravityDirection = gravityDirection;
-            serverLevel.addFreshEntity(child);
+            // Each surviving child is a separate persistent effect and must fund itself.
+            if (sustain.active() && !child.activateSustain()) continue;
+            if (!serverLevel.addFreshEntity(child)) continue;
             SpellDebug.child(context(SpellPhase.MANIFESTATION), child.manifestationId());
             SpellExecutionContext childContext = parentContext.withManifestation(child);
             for (int continuation : continuations) SpellExecutor.execute(program, continuation, childContext);
@@ -274,6 +306,8 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         tag.putBoolean("delayed", delayed);
         tag.putBoolean("impact_spent", impactSpent);
         tag.putInt("active_lifetime_ticks", lifetime.activeTicks());
+        tag.putBoolean("sustain_active", sustain.active());
+        tag.putInt("sustain_paid_ticks", sustain.paidTicks());
         tag.putDouble("delay_motion_x", storedDelayMotion.x);
         tag.putDouble("delay_motion_y", storedDelayMotion.y);
         tag.putDouble("delay_motion_z", storedDelayMotion.z);
@@ -296,6 +330,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         impactSpent = tag.getBoolean("impact_spent");
         orphanedDelay = delayed;
         lifetime = new ManifestationLifetime(tag.getInt("active_lifetime_ticks"));
+        sustain = new SustainClock(tag.getBoolean("sustain_active"), tag.getInt("sustain_paid_ticks"));
         storedDelayMotion = new Vec3(tag.getDouble("delay_motion_x"), tag.getDouble("delay_motion_y"),
             tag.getDouble("delay_motion_z"));
     }

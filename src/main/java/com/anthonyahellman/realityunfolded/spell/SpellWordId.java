@@ -26,7 +26,8 @@ public enum SpellWordId {
     ACCELERATE(false),
     GRAVITY(false),
     ANTI_GRAVITY(false),
-    ORB(true);
+    ORB(true),
+    SUSTAIN(false);
 
     private final boolean acceptsPower;
 

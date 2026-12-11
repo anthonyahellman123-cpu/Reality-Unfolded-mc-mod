@@ -63,6 +63,8 @@ public final class WordRegistry {
             "Applies continuous upward influence; it is not FLOAT.");
         register(SpellWordId.ORB, new OrbWord(), "Orb", "●", "MANIFESTATION",
             "Creates a persistent non-impacting magical manifestation.");
+        register(SpellWordId.SUSTAIN, new SustainWord(), "Sustain", "◇", "FLOW",
+            "Maintains the current manifestation by continuously paying mana.");
     }
 
     private WordRegistry() {}
