@@ -24,6 +24,7 @@ public final class SpellCastService {
         if (!mana.consume(cost)) {
             throw new SpellValidationException("Insufficient mana: need " + cost + ", have " + mana.current());
         }
+        com.anthonyahellman.realityunfolded.network.ModNetwork.syncMana(player);
         UUID castId = UUID.randomUUID();
         HitResult lookedAt = player.pick(64.0D, 0.0F, false);
         BlockHitResult blockHit = lookedAt instanceof BlockHitResult hit ? hit : null;

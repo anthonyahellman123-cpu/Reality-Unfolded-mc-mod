@@ -1,7 +1,9 @@
 package com.anthonyahellman.realityunfolded.mana;
 
 import com.anthonyahellman.realityunfolded.RealityUnfolded;
+import com.anthonyahellman.realityunfolded.network.ModNetwork;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -15,7 +17,26 @@ public final class ManaEvents {
     public static void playerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase == TickEvent.Phase.END && event.player instanceof ServerPlayer player
             && player.isAlive() && player.tickCount % 10 == 0) {
-            ManaData.get(player).regenerate(10);
+            if (ManaData.get(player).regenerate(10)) ModNetwork.syncMana(player);
         }
+    }
+    @SubscribeEvent
+    public static void clonePlayer(PlayerEvent.Clone event) {
+        if (event.getEntity() instanceof ServerPlayer player) ManaData.copyTo(event.getOriginal(), player);
+    }
+
+    @SubscribeEvent
+    public static void loggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) ModNetwork.syncMana(player);
+    }
+
+    @SubscribeEvent
+    public static void respawned(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) ModNetwork.syncMana(player);
+    }
+
+    @SubscribeEvent
+    public static void changedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) ModNetwork.syncMana(player);
     }
 }

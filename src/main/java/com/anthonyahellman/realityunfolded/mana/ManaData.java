@@ -41,6 +41,19 @@ public final class ManaData {
     public double maximum() { return tag.getDouble(MAXIMUM); }
     public double regenPerSecond() { return tag.getDouble(REGEN); }
 
+    public ManaSnapshot snapshot() {
+        return new ManaSnapshot(current(), maximum(), regenPerSecond());
+    }
+
+    /** Preserve the ledger across entity replacement without replacing other mods' data. */
+    static void copyTo(Player original, ServerPlayer replacement) {
+        CompoundTag oldPersisted = original.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);
+        if (!oldPersisted.contains(ROOT_KEY, Tag.TAG_COMPOUND)) return;
+        CompoundTag newPersisted = replacement.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);
+        newPersisted.put(ROOT_KEY, oldPersisted.getCompound(ROOT_KEY).copy());
+        replacement.getPersistentData().put(Player.PERSISTED_NBT_TAG, newPersisted);
+    }
+
     /** Fail closed, including values too small to change the stored balance. */
     public boolean consume(double amount) {
         double before = current();
@@ -53,7 +66,7 @@ public final class ManaData {
 
     public boolean regenerate(int elapsedTicks) {
         if (elapsedTicks <= 0 || current() >= maximum()) return false;
-        double amount = regenPerSecond() * (elapsedTicks / 20.0D);
+        double amount = snapshot().effectiveRegeneration() * (elapsedTicks / 20.0D);
         double next = Math.min(maximum(), current() + amount);
         if (!Double.isFinite(next) || next <= current()) return false;
         tag.putDouble(CURRENT, next);

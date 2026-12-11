@@ -12,7 +12,7 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class ModNetwork {
-    private static final String PROTOCOL = "5";
+    private static final String PROTOCOL = "6";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
         new ResourceLocation(RealityUnfolded.MOD_ID, "main"),
         () -> PROTOCOL,
@@ -44,6 +44,16 @@ public final class ModNetwork {
             .decoder(GrimoireActionPacket::decode)
             .consumerMainThread(GrimoireActionPacket::handle)
             .add();
+        CHANNEL.messageBuilder(ManaSyncPacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+            .encoder(ManaSyncPacket::encode)
+            .decoder(ManaSyncPacket::decode)
+            .consumerMainThread(ManaSyncPacket::handle)
+            .add();
+    }
+
+    public static void syncMana(ServerPlayer player) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
+            new ManaSyncPacket(com.anthonyahellman.realityunfolded.mana.ManaData.get(player).snapshot()));
     }
 
     public static void openGrimoire(ServerPlayer player, String message, boolean valid) {

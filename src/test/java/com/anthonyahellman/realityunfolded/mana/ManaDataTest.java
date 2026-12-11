@@ -30,7 +30,7 @@ class ManaDataTest {
         assertTrue(mana.consume(2));
         assertFalse(mana.regenerate(-20));
         assertTrue(mana.regenerate(10));
-        assertEquals(98.5, mana.current());
+        assertEquals(98.51, mana.current(), 0.000001);
         assertTrue(mana.regenerate(200));
         assertEquals(100, mana.current());
         assertFalse(mana.regenerate(20));
