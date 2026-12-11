@@ -74,7 +74,7 @@ public final class LinkRuntime {
 
     private static void drawLine(ServerLevel level, Vec3 start, Vec3 end) {
         Vec3 delta = end.subtract(start);
-        int steps = Math.max(1, (int) Math.ceil(delta.length() * 2.0D));
+        int steps = Math.min(128, Math.max(1, (int) Math.ceil(delta.length() * 2.0D)));
         for (int i = 0; i <= steps; i++) {
             Vec3 point = start.add(delta.scale((double) i / steps));
             level.sendParticles(ParticleTypes.ENCHANT, point.x, point.y, point.z, 1, 0, 0, 0, 0);

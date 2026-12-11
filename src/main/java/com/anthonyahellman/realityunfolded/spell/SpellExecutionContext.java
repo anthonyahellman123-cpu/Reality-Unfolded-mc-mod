@@ -32,7 +32,8 @@ public record SpellExecutionContext(
 ) {
     @Nullable
     public ServerPlayer caster() {
-        return level.getServer().getPlayerList().getPlayer(casterId);
+        ServerPlayer player = level.getServer().getPlayerList().getPlayer(casterId);
+        return player != null && player.level() == level && player.isAlive() ? player : null;
     }
 
     public double power(SpellNode node) {

@@ -16,6 +16,10 @@ public final class SpellExecutor {
     }
 
     public static void execute(SpellProgram program, int nodeId, SpellExecutionContext context) {
+        if (context.caster() == null) {
+            SpellDebug.termination(context, "caster not available in execution level");
+            return;
+        }
         ExecutionBudget budget = ACTIVE_BUDGET.get();
         boolean outermost = budget == null;
         if (outermost) {

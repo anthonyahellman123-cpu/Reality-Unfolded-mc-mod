@@ -6,6 +6,8 @@ import com.anthonyahellman.realityunfolded.spell.SpellExecutor;
 import com.anthonyahellman.realityunfolded.spell.SpellPhase;
 import com.anthonyahellman.realityunfolded.spell.SpellProgram;
 import com.anthonyahellman.realityunfolded.spell.runtime.LinkRuntime;
+import com.anthonyahellman.realityunfolded.spell.runtime.DelayedSpellRuntime;
+import com.anthonyahellman.realityunfolded.spell.runtime.ManifestationLifetime;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -48,6 +50,8 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     private int gravityDirection;
     private int[] impactContinuations = new int[0];
     private boolean delayed;
+    private boolean orphanedDelay;
+    private ManifestationLifetime lifetime = new ManifestationLifetime(0);
     private Vec3 storedDelayMotion = Vec3.ZERO;
 
     protected SpellManifestationEntity(EntityType<? extends SpellManifestationEntity> type, Level level) {
@@ -78,6 +82,14 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
 
     @Override
     public void tick() {
+        if (!level().isClientSide()) {
+            // The scheduler is deliberately ephemeral. Never resurrect a stranded
+            // suspension from saved entity NBT after a restart/unload.
+            if (orphanedDelay || program == null || casterId == null || castId == null) {
+                discard();
+                return;
+            }
+        }
         if (!level().isClientSide() && !delayed) {
             if (homing) steerTowardTarget();
             applyContinuousGravity();
@@ -88,7 +100,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         } else if (level() instanceof ServerLevel serverLevel) {
             serverParticles(serverLevel);
             LinkRuntime.tickVisuals(serverLevel, this);
-            if (tickCount > maximumLifetimeTicks()) {
+            if (lifetime.tick(delayed, maximumLifetimeTicks())) {
                 SpellDebug.termination(context(SpellPhase.MANIFESTATION), "manifestation lifetime expired");
                 discard();
             }
@@ -212,13 +224,15 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
 
     @Override
     protected void onHit(HitResult result) {
-        if (!supportsImpact() || level().isClientSide() || !(level() instanceof ServerLevel) || program == null) return;
+        if (delayed || isRemoved() || !supportsImpact() || level().isClientSide() || !(level() instanceof ServerLevel) || program == null) return;
         Entity target = result instanceof EntityHitResult entityHit ? entityHit.getEntity() : null;
         BlockPos block = result instanceof BlockHitResult blockHit ? blockHit.getBlockPos() : null;
         Direction face = result instanceof BlockHitResult blockHit ? blockHit.getDirection() : null;
         SpellExecutionContext impact = context(SpellPhase.IMPACT).atImpact(result.getLocation(), target, block, face);
         SpellDebug.impact(impact);
-        for (int continuation : impactContinuations) SpellExecutor.execute(program, continuation, impact);
+        int[] armed = impactContinuations;
+        impactContinuations = new int[0];
+        for (int continuation : armed) SpellExecutor.execute(program, continuation, impact);
         discard();
     }
 
@@ -236,6 +250,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     public void remove(RemovalReason reason) {
         if (!level().isClientSide() && level() instanceof ServerLevel serverLevel) {
             LinkRuntime.unregister(serverLevel, this);
+            DelayedSpellRuntime.cancelManifestation(serverLevel, this);
         }
         super.remove(reason);
     }
@@ -254,6 +269,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         tag.putInt("gravity_direction", gravityDirection);
         tag.putIntArray("impact_continuations", impactContinuations);
         tag.putBoolean("delayed", delayed);
+        tag.putInt("active_lifetime_ticks", lifetime.activeTicks());
         tag.putDouble("delay_motion_x", storedDelayMotion.x);
         tag.putDouble("delay_motion_y", storedDelayMotion.y);
         tag.putDouble("delay_motion_z", storedDelayMotion.z);
@@ -273,6 +289,8 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         gravityDirection = tag.getInt("gravity_direction");
         impactContinuations = tag.getIntArray("impact_continuations");
         delayed = tag.getBoolean("delayed");
+        orphanedDelay = delayed;
+        lifetime = new ManifestationLifetime(tag.getInt("active_lifetime_ticks"));
         storedDelayMotion = new Vec3(tag.getDouble("delay_motion_x"), tag.getDouble("delay_motion_y"),
             tag.getDouble("delay_motion_z"));
     }

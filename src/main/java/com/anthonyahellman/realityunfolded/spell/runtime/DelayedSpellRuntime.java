@@ -1,10 +1,16 @@
 package com.anthonyahellman.realityunfolded.spell.runtime;
 
 import com.anthonyahellman.realityunfolded.RealityUnfolded;
+import com.anthonyahellman.realityunfolded.entity.SpellManifestationEntity;
 import com.anthonyahellman.realityunfolded.spell.SpellExecutionContext;
 import com.anthonyahellman.realityunfolded.spell.SpellExecutor;
 import com.anthonyahellman.realityunfolded.spell.SpellProgram;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.level.LevelEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -73,6 +79,7 @@ public final class DelayedSpellRuntime {
         SpellExecutionContext context = continuation.context;
         if (context.caster() == null
             || (context.manifestation() != null && context.manifestation().isRemoved())) {
+            discardSuspended(continuation);
             RealityUnfolded.LOGGER.info("[RU SPELL] CONTINUATION_DROPPED cast={} branch={} reason=owner_or_manifestation_gone",
                 context.castId(), context.branchId());
             return;
@@ -80,6 +87,11 @@ public final class DelayedSpellRuntime {
         RealityUnfolded.LOGGER.info("[RU SPELL] CONTINUATION_RESUMED cast={} branch={} nodes={}",
             context.castId(), context.branchId(), continuation.nodes);
         if (context.manifestation() != null) context.manifestation().resumeFromDelay();
+        // A previously captured target can die, unload or change dimensions.
+        if (context.entityTarget() != null && (context.entityTarget().isRemoved()
+            || context.entityTarget().level() != context.level())) {
+            context = context.withEntityTarget(null);
+        }
         for (int node : continuation.nodes) SpellExecutor.execute(continuation.program, node, context);
     }
 
@@ -91,13 +103,59 @@ public final class DelayedSpellRuntime {
     public static synchronized int cancelCaster(ServerLevel level, UUID casterId) {
         List<Continuation> continuations = CONTINUATIONS.get(level);
         if (continuations == null) return 0;
-        int before = continuations.size();
-        continuations.removeIf(value -> casterId.equals(value.context.casterId()));
+        List<Continuation> cancelled = continuations.stream()
+            .filter(value -> casterId.equals(value.context.casterId())).toList();
+        continuations.removeAll(cancelled);
         if (continuations.isEmpty()) CONTINUATIONS.remove(level);
-        int removed = before - continuations.size();
+        cancelled.forEach(DelayedSpellRuntime::discardSuspended);
+        int removed = cancelled.size();
         if (removed > 0) RealityUnfolded.LOGGER.info(
             "[RU SPELL] CONTINUATIONS_CANCELLED caster={} count={}", casterId, removed);
         return removed;
+    }
+
+    public static synchronized void cancelManifestation(ServerLevel level, SpellManifestationEntity manifestation) {
+        List<Continuation> continuations = CONTINUATIONS.get(level);
+        if (continuations == null) return;
+        continuations.removeIf(value -> value.context.manifestation() == manifestation);
+        if (continuations.isEmpty()) CONTINUATIONS.remove(level);
+    }
+
+    private static void discardSuspended(Continuation continuation) {
+        SpellManifestationEntity entity = continuation.context.manifestation();
+        if (entity != null && !entity.isRemoved()) entity.discard();
+    }
+
+    @SubscribeEvent
+    public static void loggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            for (ServerLevel level : player.getServer().getAllLevels()) cancelCaster(level, player.getUUID());
+        }
+    }
+
+    @SubscribeEvent
+    public static void died(LivingDeathEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            for (ServerLevel level : player.getServer().getAllLevels()) cancelCaster(level, player.getUUID());
+        }
+    }
+
+    @SubscribeEvent
+    public static void changedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            ServerLevel former = player.getServer().getLevel(event.getFrom());
+            if (former != null) cancelCaster(former, player.getUUID());
+        }
+    }
+
+    @SubscribeEvent
+    public static synchronized void unload(LevelEvent.Unload event) {
+        if (event.getLevel() instanceof ServerLevel level) CONTINUATIONS.remove(level);
+    }
+
+    @SubscribeEvent
+    public static synchronized void stopping(ServerStoppingEvent event) {
+        for (ServerLevel level : event.getServer().getAllLevels()) CONTINUATIONS.remove(level);
     }
 
     private record Continuation(long dueTick, SpellProgram program, List<Integer> nodes,
