@@ -11,6 +11,7 @@ import java.util.List;
 /** Editable positioned graph shared by the client canvas and server safety compiler. */
 public final class SpellGraphDraft {
     public static final int MAX_NODES = 64;
+    public static final int MAX_NODE_ID = 4095;
     public static final int MAX_EDGES = 128;
     public static final int MAX_COORDINATE = 8192;
 
@@ -28,10 +29,18 @@ public final class SpellGraphDraft {
         int argument = word == SpellWordId.SPLIT ? 2 : 0;
         var parameter = WordRegistry.presentation(word).parameter();
         if (parameter != null) argument = parameter.defaultValue();
-        Node node = new Node(nextId++, word, argument, clampCoordinate(x), clampCoordinate(y));
+        int id = allocateId();
+        Node node = new Node(id, word, argument, clampCoordinate(x), clampCoordinate(y));
         nodes.add(node);
         if (rootId < 0) rootId = node.id();
         return node;
+    }
+
+    private int allocateId() {
+        // Preserve monotonic IDs until the wire-format range is exhausted, then reuse free IDs.
+        if (nextId > MAX_NODE_ID) nextId = 0;
+        while (node(nextId) != null) nextId = (nextId + 1) % (MAX_NODE_ID + 1);
+        return nextId++;
     }
 
     public void addLoaded(Node node) {
