@@ -1,6 +1,6 @@
 # Private playtest — development goalposts
 
-Owner direction, 2026-12-11: develop for the owner and friends first, without treating the private alpha as the final design or reducing the original dream. The canonical Master spreadsheet remains the goalpost and authority: Reality_Unfolded_Spell_Language_Master.xlsx (Master 1.0), including vocabulary, semantic classes, examples, compatibility, parser rules, architecture, core rules and Domains. See docs/canonical-rules.md for the recovered summary. All 110 listed words remain in scope as design targets; Locked, Specified and Draft retain their distinct approval status. Draft entries are candidates, not automatically finalized mechanics.
+Owner direction, 2026-12-11: develop for the owner and friends first, without treating the private alpha as the final design or reducing the original dream. The canonical Master spreadsheet remains the goalpost and authority: Reality_Unfolded_Spell_Language_Master_v1.3_PHYSICS.xlsx (Master 1.3; newest recovered), including vocabulary, semantic classes, examples, compatibility, parser rules, architecture, core rules and Domains. See docs/canonical-rules.md and docs/recovered-master-1.3.md for the recovered summaries. All listed words remain in scope as design targets; the 110-entry Master 1.0 inventory is historical, not a limit; Locked, Specified and Draft retain their distinct approval status. Draft entries are candidates, not automatically finalized mechanics.
 
 ## Development order
 
