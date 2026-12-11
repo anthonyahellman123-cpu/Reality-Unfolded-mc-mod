@@ -73,6 +73,27 @@ class SpellGraphCompilerTest {
         assertEquals("Combat", analysis.force());
     }
 
+    @Test
+    void graphCodecRejectsOutOfBoundsCoordinatesIncludingIntegerOverflow() {
+        int limit = SpellGraphDraft.MAX_COORDINATE;
+        for (int invalid : new int[]{Integer.MIN_VALUE, -limit - 1, limit + 1, Integer.MAX_VALUE}) {
+            String x = "RU_GRAPH_1|0|N,0,BOLT,0," + invalid + ",0;|";
+            String y = "RU_GRAPH_1|0|N,0,BOLT,0,0," + invalid + ";|";
+            assertThrows(SpellValidationException.class, () -> SpellGraphCodec.decode(x));
+            assertThrows(SpellValidationException.class, () -> SpellGraphCodec.decode(y));
+        }
+    }
+
+    @Test
+    void graphCodecAcceptsBothCoordinateBoundaries() throws Exception {
+        int limit = SpellGraphDraft.MAX_COORDINATE;
+        SpellGraphDraft graph = SpellGraphCodec.decode(
+            "RU_GRAPH_1|0|N,0,BOLT,0," + -limit + "," + limit + ";|");
+        assertEquals(-limit, graph.node(0).x());
+        assertEquals(limit, graph.node(0).y());
+        assertEquals(graph.nodes(), SpellGraphCodec.decode(SpellGraphCodec.encode(graph)).nodes());
+    }
+
     private static SpellGraphDraft branchGraph() {
         SpellGraphDraft graph = new SpellGraphDraft();
         int branch = graph.add(SpellWordId.IF, 0, 0).id();
