@@ -15,7 +15,7 @@ public final class BoltWord implements SpellWord {
         Vec3 direction = direction(context);
         SpellBoltEntity bolt = SpellBoltEntity.create(context.level(), program, context.casterId(),
             context.castId(), context.branchId(), context.position(), direction, context.power(node));
-        context.level().addFreshEntity(bolt);
+        if (!context.level().addFreshEntity(bolt)) return WordOutcome.terminate(context);
         return WordOutcome.continueWith(context.withManifestation(bolt));
     }
 

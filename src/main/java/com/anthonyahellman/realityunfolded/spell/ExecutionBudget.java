@@ -8,7 +8,7 @@ final class ExecutionBudget {
     private int nesting;
 
     boolean canResume() {
-        return remaining > 0 && nesting < MAX_NESTED_RESUMES;
+        return hasNodes() && nesting < MAX_NESTED_RESUMES;
     }
 
     boolean enterResume() {
@@ -19,6 +19,10 @@ final class ExecutionBudget {
 
     void exitResume() {
         nesting--;
+    }
+
+    boolean hasNodes() {
+        return remaining > 0;
     }
 
     boolean consumeNode() {

@@ -10,7 +10,7 @@ public final class OrbWord implements SpellWord {
             : new Vec3(0, 0, 1);
         SpellOrbEntity orb = SpellOrbEntity.create(context.level(), program, context.casterId(),
             context.castId(), context.branchId(), context.position(), direction, context.power(node));
-        context.level().addFreshEntity(orb);
+        if (!context.level().addFreshEntity(orb)) return WordOutcome.terminate(context);
         return WordOutcome.continueWith(context.withManifestation(orb));
     }
 }

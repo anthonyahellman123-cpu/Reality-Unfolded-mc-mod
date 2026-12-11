@@ -21,11 +21,12 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /** Bounded server-owned continuation scheduler for DELAY. */
 @Mod.EventBusSubscriber(modid = RealityUnfolded.MOD_ID)
@@ -33,14 +34,17 @@ public final class DelayedSpellRuntime {
     public static final int MAX_DELAY_TICKS = 200;
     public static final int MAX_LEVEL_CONTINUATIONS = 256;
     public static final int MAX_CAST_CONTINUATIONS = 32;
+    private static final int MAX_RESUMES_PER_LEVEL_TICK = 32;
     private static final Map<ServerLevel, List<Continuation>> CONTINUATIONS = new WeakHashMap<>();
 
     private DelayedSpellRuntime() {}
 
     public static synchronized boolean schedule(SpellProgram program, List<Integer> nodes,
                                                 SpellExecutionContext context, int delayTicks) {
-        List<Continuation> levelContinuations = CONTINUATIONS.computeIfAbsent(context.level(),
-            ignored -> new ArrayList<>());
+        SpellManifestationEntity manifestation = context.manifestation();
+        if (manifestation != null && (manifestation.isRemoved()
+            || context.level().getEntity(manifestation.getUUID()) != manifestation)) return false;
+        List<Continuation> levelContinuations = CONTINUATIONS.getOrDefault(context.level(), List.of());
         long castCount = levelContinuations.stream()
             .filter(continuation -> continuation.context.castId().equals(context.castId())).count();
         if (levelContinuations.size() >= MAX_LEVEL_CONTINUATIONS || castCount >= MAX_CAST_CONTINUATIONS) {
@@ -69,8 +73,10 @@ public final class DelayedSpellRuntime {
             }
         }
         int safeDelay = Math.max(1, Math.min(MAX_DELAY_TICKS, delayTicks));
-        levelContinuations.add(new Continuation(context.level().getGameTime() + safeDelay,
-            program, List.copyOf(nodes), context.delayed()));
+        CONTINUATIONS.computeIfAbsent(context.level(), ignored -> new ArrayList<>())
+            .add(new Continuation(context.level().getGameTime() + safeDelay,
+                program, List.copyOf(nodes), context.delayed()));
+        if (manifestation != null) manifestation.suspendForDelay();
         RealityUnfolded.LOGGER.info("[RU SPELL] CONTINUATION_SUSPENDED cast={} branch={} ticks={} nodes={}",
             context.castId(), context.branchId(), safeDelay, nodes);
         return true;
@@ -87,23 +93,27 @@ public final class DelayedSpellRuntime {
         List<Continuation> continuations = CONTINUATIONS.get(level);
         if (continuations == null) return;
         long now = level.getGameTime();
-        Iterator<Continuation> iterator = continuations.iterator();
-        List<Continuation> ready = new ArrayList<>();
-        while (iterator.hasNext()) {
-            Continuation continuation = iterator.next();
-            if (continuation.dueTick <= now) {
-                iterator.remove();
-                ready.add(continuation);
-            }
+        try {
+            resumeBatch(continuations, continuation -> continuation.dueTick <= now,
+                DelayedSpellRuntime::resume);
+        } finally {
+            if (continuations.isEmpty()) CONTINUATIONS.remove(level, continuations);
         }
-        if (continuations.isEmpty()) CONTINUATIONS.remove(level);
-        for (Continuation continuation : ready) resume(continuation);
+    }
+
+    static <T> void resumeBatch(List<T> pending, Predicate<T> isDue, Consumer<T> resume) {
+        List<T> ready = pending.stream().filter(isDue).limit(MAX_RESUMES_PER_LEVEL_TICK).toList();
+        for (T continuation : ready) {
+            // Earlier callbacks may cancel later work in this same batch.
+            if (pending.remove(continuation)) resume.accept(continuation);
+        }
     }
 
     private static void resume(Continuation continuation) {
         SpellExecutionContext context = continuation.context;
-        if (context.caster() == null
-            || (context.manifestation() != null && context.manifestation().isRemoved())) {
+        SpellManifestationEntity manifestation = context.manifestation();
+        if (context.caster() == null || (manifestation != null && (manifestation.isRemoved()
+            || context.level().getEntity(manifestation.getUUID()) != manifestation))) {
             discardSuspended(continuation);
             RealityUnfolded.LOGGER.info("[RU SPELL] CONTINUATION_DROPPED cast={} branch={} reason=owner_or_manifestation_gone",
                 context.castId(), context.branchId());
@@ -111,13 +121,17 @@ public final class DelayedSpellRuntime {
         }
         RealityUnfolded.LOGGER.info("[RU SPELL] CONTINUATION_RESUMED cast={} branch={} nodes={}",
             context.castId(), context.branchId(), continuation.nodes);
-        if (context.manifestation() != null) context.manifestation().resumeFromDelay();
+        if (manifestation != null && CONTINUATIONS.getOrDefault(context.level(), List.of()).stream()
+            .noneMatch(pending -> pending.context.manifestation() == manifestation)) {
+            manifestation.resumeFromDelay();
+        }
         // A previously captured target can die, unload or change dimensions.
-        if (context.entityTarget() != null && (context.entityTarget().isRemoved()
-            || context.entityTarget().level() != context.level())) {
+        if (context.entityTarget() != null && (!context.entityTarget().isAlive()
+            || context.level().getEntity(context.entityTarget().getUUID()) != context.entityTarget())) {
             context = context.withEntityTarget(null);
         }
-        for (int node : continuation.nodes) SpellExecutor.execute(continuation.program, node, context);
+        SpellExecutor.execute(continuation.program, continuation.nodes, context);
+        if (manifestation != null) manifestation.discardAfterImpactIfReady();
     }
 
     static synchronized int continuationCount(ServerLevel level, UUID castId) {
@@ -175,12 +189,17 @@ public final class DelayedSpellRuntime {
 
     @SubscribeEvent
     public static synchronized void unload(LevelEvent.Unload event) {
-        if (event.getLevel() instanceof ServerLevel level) CONTINUATIONS.remove(level);
+        if (event.getLevel() instanceof ServerLevel level) clearLevel(level);
     }
 
     @SubscribeEvent
     public static synchronized void stopping(ServerStoppingEvent event) {
-        for (ServerLevel level : event.getServer().getAllLevels()) CONTINUATIONS.remove(level);
+        for (ServerLevel level : event.getServer().getAllLevels()) clearLevel(level);
+    }
+
+    private static void clearLevel(ServerLevel level) {
+        List<Continuation> removed = CONTINUATIONS.remove(level);
+        if (removed != null) removed.clear();
     }
 
     private record Continuation(long dueTick, SpellProgram program, List<Integer> nodes,

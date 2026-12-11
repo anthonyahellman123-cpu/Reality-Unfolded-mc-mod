@@ -16,6 +16,11 @@ public final class SpellExecutor {
     }
 
     public static void execute(SpellProgram program, int nodeId, SpellExecutionContext context) {
+        execute(program, List.of(nodeId), context);
+    }
+
+    public static void execute(SpellProgram program, List<Integer> roots, SpellExecutionContext context) {
+        if (roots.isEmpty()) return;
         if (context.caster() == null) {
             SpellDebug.termination(context, "caster not available in execution level");
             return;
@@ -32,7 +37,10 @@ public final class SpellExecutor {
                 return;
             }
             try {
-                execute(program, nodeId, context, new HashSet<>(), budget);
+                for (int root : roots) {
+                    if (!budget.hasNodes()) break;
+                    execute(program, root, context, new HashSet<>(), budget);
+                }
             } finally {
                 budget.exitResume();
             }

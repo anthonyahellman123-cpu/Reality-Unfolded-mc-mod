@@ -140,11 +140,16 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     }
 
     public final void accelerate() {
-        Vec3 motion = getDeltaMovement();
+        Vec3 motion = delayed ? storedDelayMotion : getDeltaMovement();
         if (motion.lengthSqr() < 0.0001D) motion = new Vec3(0, 0, 0.08D);
         double speed = Math.min(MAX_SPEED, motion.length() * 1.5D);
-        setDeltaMovement(motion.normalize().scale(speed));
-        hasImpulse = true;
+        Vec3 accelerated = motion.normalize().scale(speed);
+        if (delayed) {
+            storedDelayMotion = accelerated;
+        } else {
+            setDeltaMovement(accelerated);
+            hasImpulse = true;
+        }
     }
 
     public final void setGravityDirection(int direction) {
@@ -191,8 +196,8 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
                             SpellExecutionContext parentContext) {
         if (!(level() instanceof ServerLevel serverLevel) || program == null) return;
         int safeChildren = Math.max(2, Math.min(16, childCount));
-        Vec3 currentDirection = getDeltaMovement().lengthSqr() < 0.0001D
-            ? new Vec3(0, 0, 1) : getDeltaMovement().normalize();
+        Vec3 motion = delayed ? storedDelayMotion : getDeltaMovement();
+        Vec3 currentDirection = motion.lengthSqr() < 0.0001D ? new Vec3(0, 0, 1) : motion.normalize();
         double spreadDegrees = Math.min(42.0D, 12.0D * (safeChildren - 1));
         for (int index = 0; index < safeChildren; index++) {
             if (!continuations.isEmpty() && !SpellExecutor.canResumeSynchronously()) {
@@ -213,7 +218,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
             if (!serverLevel.addFreshEntity(child)) continue;
             SpellDebug.child(context(SpellPhase.MANIFESTATION), child.manifestationId());
             SpellExecutionContext childContext = parentContext.withManifestation(child);
-            for (int continuation : continuations) SpellExecutor.execute(program, continuation, childContext);
+            SpellExecutor.execute(program, continuations, childContext);
         }
         discard();
     }
@@ -266,8 +271,12 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         impactSpent = true;
         int[] armed = impactContinuations;
         impactContinuations = new int[0];
-        for (int continuation : armed) SpellExecutor.execute(program, continuation, impact);
-        if (!delayed) discard();
+        SpellExecutor.execute(program, java.util.Arrays.stream(armed).boxed().toList(), impact);
+        discardAfterImpactIfReady();
+    }
+
+    public final void discardAfterImpactIfReady() {
+        if (impactSpent && !delayed && !isRemoved()) discard();
     }
 
     public final SpellExecutionContext context(SpellPhase phase) {

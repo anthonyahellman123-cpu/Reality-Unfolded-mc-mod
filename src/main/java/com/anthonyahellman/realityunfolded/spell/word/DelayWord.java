@@ -5,10 +5,7 @@ import com.anthonyahellman.realityunfolded.spell.runtime.DelayedSpellRuntime;
 
 public final class DelayWord implements SpellWord {
     @Override public WordOutcome execute(SpellProgram program, SpellNode node, SpellExecutionContext context) {
-        if (DelayedSpellRuntime.schedule(program, node.next(), context, node.integerArgument())) {
-            if (context.manifestation() != null) context.manifestation().suspendForDelay();
-            return WordOutcome.suspend(context);
-        }
-        return WordOutcome.terminate(context);
+        return DelayedSpellRuntime.schedule(program, node.next(), context, node.integerArgument())
+            ? WordOutcome.suspend(context) : WordOutcome.terminate(context);
     }
 }
