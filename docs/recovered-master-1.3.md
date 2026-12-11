@@ -5,10 +5,10 @@ Recovery 2026-12-11. Newest workbook located in this pass: Reality_Unfolded_Spel
 - Progression permanently strengthens the player: mana, regeneration, Ability Power, unlocked complexity. Grimoire evolves alongside, not the source of power. No arbitrary Domain word count cap.
 - Tier 0–3 use formed elements; exact individual unlocks, names and numbers not recovered.
 - Tier 4: LIGHT and DARK inverse reagent access.
-- Tier 5 Ribs: subsequent successful Void Embalming players; direct VOID reagent access and innate access to player-owned magical knowledge.
-- Tier 6 Heart: first successful Void Embalming, exactly one Heart per world; categorical distinction from Ribs. Heart from uncaged Void, Ribs form the cage. User reconfirmed Sukuna as Tier 6 baseline, not ceiling, on Dec 11. REALITY PRISM is Tier-6-exclusive core reagent, not plating; exact properties TBD. No developer-account privilege.
+- Tier 5 Ribs: subsequent successful Void Embalming players before further Heart ascension; direct VOID reagent access and innate access to player-owned magical knowledge.
+- Tier 6 Heart: first successful Void Embalming establishes the first Heart; later players can also attain Tier 6 via the Heart shadow trial concept (Alex's proposal, recovered September 6 and reconfirmed December 11). Permanent one-Heart exclusivity is superseded; see docs/heart-ascension.md. Categorical distinction from Ribs. Heart from uncaged Void, Ribs form the cage. User reconfirmed Sukuna as Tier 6 baseline, not ceiling, on Dec 11. REALITY PRISM is Tier-6-exclusive core reagent (not exclusive to the first Heart), not plating; exact properties TBD. No developer-account privilege.
 - Four book evolutions teach Discovery, Manipulation, Magnitude, Potential. No fifth evolved book: player becomes the fifth. Exact labels by numeric book tier not recovered. Historical Void gateway/dimension and death requirement need exact source verification before implementation.
-- Exact AP/mana/regen scaling, tier thresholds, repeat/failed Embalming handling and Heart succession if any are not recovered/finalized here.
+- Exact AP/mana/regen scaling, tier thresholds, repeat/failed Embalming handling and exact Heart trial lineage mechanics remain unresolved.
 
 ## Grammar corrections and additions (Master 1.3)
 - TOUCH locked 2026-09-04: resolves only caster physical punch/interact reach; context/selector, not generic ranged target or contact trigger. IMPACT remains trigger. Do not replace current reach implementation with a contact trigger based on old Master 1.0.
