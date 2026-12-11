@@ -1,6 +1,7 @@
 package com.anthonyahellman.realityunfolded.grimoire;
 
 import net.minecraft.nbt.CompoundTag;
+import com.anthonyahellman.realityunfolded.spell.SpellLanguageVersion;
 import net.minecraft.world.entity.player.Player;
 
 import java.util.ArrayList;
@@ -9,7 +10,7 @@ import java.util.List;
 public final class GrimoireData {
     public static final int SLOT_COUNT = 8;
     public static final int MAX_NAME_LENGTH = 48;
-    public static final int MAX_SOURCE_LENGTH = 512;
+    public static final int MAX_SOURCE_LENGTH = 1024;
     public static final int MAX_GRAPH_LENGTH = 16_384;
     private static final String ROOT_KEY = "reality_unfolded_grimoire";
     private static final String INITIALIZED_KEY = "initialized";
@@ -39,6 +40,14 @@ public final class GrimoireData {
                 tag.putString(graphKey(i), "");
             }
             tag.putBoolean(INITIALIZED_KEY, true);
+        }
+        if (tag.getInt("language_version") < SpellLanguageVersion.CURRENT) {
+            for (int i = 0; i < SLOT_COUNT; i++) {
+                if (tag.getString(graphKey(i)).isBlank()) {
+                    tag.putString(sourceKey(i), SpellLanguageVersion.migrateLegacySource(tag.getString(sourceKey(i))));
+                }
+            }
+            tag.putInt("language_version", SpellLanguageVersion.CURRENT);
         }
         tag.putInt(SELECTED_KEY, clampSlot(tag.getInt(SELECTED_KEY)));
     }

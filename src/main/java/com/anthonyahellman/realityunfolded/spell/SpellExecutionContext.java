@@ -56,7 +56,7 @@ public record SpellExecutionContext(
             block, face, entityQuery, block != null, sensing, releaseAvailable);
     }
 
-    public SpellExecutionContext withQuery(EntityQuery query, @Nullable Boolean result) {
+    public SpellExecutionContext withQuery(@Nullable EntityQuery query, @Nullable Boolean result) {
         return copy(branchId, parentBranchId, phase, position, manifestation, entityTarget,
             blockTarget, blockFace, query, result, sensing, releaseAvailable);
     }

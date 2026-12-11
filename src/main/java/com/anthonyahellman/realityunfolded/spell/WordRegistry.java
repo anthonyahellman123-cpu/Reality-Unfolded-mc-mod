@@ -33,11 +33,11 @@ public final class WordRegistry {
         register(SpellWordId.HOME, new HomeWord(), "Home", "⌖", "MOTION",
             "Steers compatible manifestations toward a target.");
         register(SpellWordId.SELF, new SelfWord(), "Self", "◎", "CONTEXT",
-            "Resolves the caster as explicit target context.");
+            "Resolves the current manifestation as explicit target context.");
         register(SpellWordId.ENTITY, new EntityWord(), "Entity", "◇", "CONTEXT",
             "Begins a living-entity query excluding the caster.");
         register(SpellWordId.PLAYER, new PlayerWord(), "Player", "♙", "CONTEXT",
-            "Begins an other-player query; SELF remains distinct.");
+            "Begins an other-player query; CASTER remains distinct.");
         register(SpellWordId.NEAREST, new NearestWord(), "Nearest", "⌁", "CONTEXT",
             "Resolves the nearest candidate matching current filters.");
         register(SpellWordId.HOSTILE, new HostileWord(), "Hostile", "☠", "CONTEXT",
@@ -65,6 +65,8 @@ public final class WordRegistry {
             "Creates a persistent non-impacting magical manifestation.");
         register(SpellWordId.SUSTAIN, new SustainWord(), "Sustain", "◇", "FLOW",
             "Maintains the current manifestation by continuously paying mana.");
+        register(SpellWordId.CASTER, new CasterWord(), "Caster", "♙", "CONTEXT",
+            "Resolves the casting entity, independent of the current manifestation.");
     }
 
     private WordRegistry() {}

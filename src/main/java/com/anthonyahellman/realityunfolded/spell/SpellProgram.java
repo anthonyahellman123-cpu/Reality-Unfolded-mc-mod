@@ -53,6 +53,7 @@ public final class SpellProgram {
     public CompoundTag save() {
         CompoundTag tag = new CompoundTag();
         tag.putInt("root", rootNode);
+        tag.putInt("language_version", SpellLanguageVersion.CURRENT);
         tag.putBoolean("segmented_payment", segmentedPayment);
         tag.putString("source", source);
         ListTag serializedNodes = new ListTag();
@@ -62,11 +63,18 @@ public final class SpellProgram {
     }
 
     public static SpellProgram load(CompoundTag tag) {
+        boolean legacy = tag.getInt("language_version") < SpellLanguageVersion.CURRENT;
         ListTag serializedNodes = tag.getList("nodes", Tag.TAG_COMPOUND);
         List<SpellNode> nodes = new java.util.ArrayList<>();
         for (int i = 0; i < serializedNodes.size(); i++) {
-            nodes.add(SpellNode.load(serializedNodes.getCompound(i)));
+            SpellNode node = SpellNode.load(serializedNodes.getCompound(i));
+            if (legacy && node.word() == SpellWordId.SELF) {
+                node = new SpellNode(node.id(), SpellLanguageVersion.migrateLegacyWord(node.word()),
+                    node.integerArgument(), node.powerMultiplier(), node.next());
+            }
+            nodes.add(node);
         }
-        return new SpellProgram(tag.getInt("root"), nodes, tag.getString("source"), tag.getBoolean("segmented_payment"));
+        return new SpellProgram(tag.getInt("root"), nodes, legacy ? SpellLanguageVersion.migrateLegacySource(tag.getString("source"))
+            : tag.getString("source"), tag.getBoolean("segmented_payment"));
     }
 }

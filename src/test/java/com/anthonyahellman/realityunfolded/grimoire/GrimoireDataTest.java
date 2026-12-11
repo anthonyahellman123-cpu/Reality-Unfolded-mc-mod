@@ -30,8 +30,18 @@ class GrimoireDataTest {
     @Test
     void playerDataEnforcesStorageLimits() {
         GrimoireData data = new GrimoireData(new CompoundTag());
-        data.saveSlot(0, "N".repeat(100), "BOLT ".repeat(200));
+        data.saveSlot(0, "N".repeat(100), "BOLT ".repeat(300));
         assertEquals(GrimoireData.MAX_NAME_LENGTH, data.slot(0).name().length());
         assertEquals(GrimoireData.MAX_SOURCE_LENGTH, data.slot(0).source().length());
+    }
+    @Test
+    void oldTextMigratesOnceAndNewSelfRemainsSelf() {
+        CompoundTag tag = new CompoundTag();
+        tag.putBoolean("initialized", true);
+        tag.putString("slot_0_source", "SELF -> IGNITE");
+        GrimoireData migrated = new GrimoireData(tag);
+        assertEquals("CASTER -> IGNITE", migrated.slot(0).source());
+        migrated.saveSlot(1, "New", "ORB SELF");
+        assertEquals("ORB SELF", new GrimoireData(tag).slot(1).source());
     }
 }

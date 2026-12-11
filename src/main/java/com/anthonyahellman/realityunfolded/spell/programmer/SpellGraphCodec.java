@@ -1,6 +1,7 @@
 package com.anthonyahellman.realityunfolded.spell.programmer;
 
 import com.anthonyahellman.realityunfolded.spell.SpellPort;
+import com.anthonyahellman.realityunfolded.spell.SpellLanguageVersion;
 import com.anthonyahellman.realityunfolded.spell.SpellProgram;
 import com.anthonyahellman.realityunfolded.spell.SpellValidationException;
 import com.anthonyahellman.realityunfolded.spell.SpellWordId;
@@ -12,7 +13,8 @@ import java.util.Set;
 /** Compact deterministic player-data/network representation; not a player-facing language. */
 public final class SpellGraphCodec {
     public static final int MAX_ENCODED_LENGTH = 16_384;
-    private static final String VERSION = "RU_GRAPH_1";
+    private static final String VERSION = "RU_GRAPH_2";
+    private static final String LEGACY_VERSION = "RU_GRAPH_1";
 
     private SpellGraphCodec() {}
 
@@ -57,9 +59,10 @@ public final class SpellGraphCodec {
         if (encoded == null || encoded.isBlank()) return new SpellGraphDraft();
         if (encoded.length() > MAX_ENCODED_LENGTH) throw new SpellValidationException("Graph exceeds safety size");
         String[] sections = encoded.split("\\|", -1);
-        if (sections.length != 4 || !VERSION.equals(sections[0])) {
+        if (sections.length != 4 || (!VERSION.equals(sections[0]) && !LEGACY_VERSION.equals(sections[0]))) {
             throw new SpellValidationException("Unsupported spell graph format");
         }
+        boolean legacy = LEGACY_VERSION.equals(sections[0]);
         SpellGraphDraft graph = new SpellGraphDraft();
         int root = integer(sections[1], "root");
         Set<Integer> ids = new HashSet<>();
@@ -73,6 +76,7 @@ public final class SpellGraphCodec {
                 SpellWordId word;
                 try { word = SpellWordId.parse(fields[2]); }
                 catch (IllegalArgumentException exception) { throw new SpellValidationException("Unknown graph word"); }
+                if (legacy) word = SpellLanguageVersion.migrateLegacyWord(word);
                 int argument = integer(fields[3], "argument");
                 int x = integer(fields[4], "x");
                 int y = integer(fields[5], "y");
