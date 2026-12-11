@@ -76,7 +76,8 @@ public final class SpellGraphCodec {
                 int argument = integer(fields[3], "argument");
                 int x = integer(fields[4], "x");
                 int y = integer(fields[5], "y");
-                if (Math.abs(x) > SpellGraphDraft.MAX_COORDINATE || Math.abs(y) > SpellGraphDraft.MAX_COORDINATE) {
+                if (x < -SpellGraphDraft.MAX_COORDINATE || x > SpellGraphDraft.MAX_COORDINATE
+                    || y < -SpellGraphDraft.MAX_COORDINATE || y > SpellGraphDraft.MAX_COORDINATE) {
                     throw new SpellValidationException("Graph coordinate exceeds safety bounds");
                 }
                 graph.addLoaded(new SpellGraphDraft.Node(id, word, argument, x, y));
