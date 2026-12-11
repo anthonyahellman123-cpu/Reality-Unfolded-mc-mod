@@ -94,6 +94,24 @@ class SpellGraphCompilerTest {
         assertEquals(graph.nodes(), SpellGraphCodec.decode(SpellGraphCodec.encode(graph)).nodes());
     }
 
+    @Test
+    void graphEditorReusesFreeIdsAfterWireFormatLimitWithoutChangingExistingNodes() throws Exception {
+        SpellGraphDraft graph = new SpellGraphDraft();
+        int retained = graph.add(SpellWordId.BOLT, 0, 0).id();
+        for (int i = 0; i < SpellGraphDraft.MAX_NODE_ID + 2; i++) {
+            int temporary = graph.add(SpellWordId.BREAK, 1, 1).id();
+            assertTrue(temporary >= 0 && temporary <= SpellGraphDraft.MAX_NODE_ID);
+            assertTrue(temporary != retained);
+            graph.remove(temporary);
+        }
+        int next = graph.add(SpellWordId.IGNITE, 2, 2).id();
+        assertTrue(graph.connect(retained, SpellPort.NEXT, next));
+        SpellGraphDraft restored = SpellGraphCodec.decode(SpellGraphCodec.encode(graph));
+        assertEquals(graph.nodes(), restored.nodes());
+        assertEquals(graph.edges(), restored.edges());
+        assertEquals(retained, restored.rootId());
+    }
+
     private static SpellGraphDraft branchGraph() {
         SpellGraphDraft graph = new SpellGraphDraft();
         int branch = graph.add(SpellWordId.IF, 0, 0).id();
