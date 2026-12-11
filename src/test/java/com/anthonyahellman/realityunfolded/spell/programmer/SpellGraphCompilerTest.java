@@ -112,6 +112,34 @@ class SpellGraphCompilerTest {
         assertEquals(retained, restored.rootId());
     }
 
+    @Test
+    void disconnectedSplitExperimentsCannotInflateManifestationEstimate() throws Exception {
+        SpellGraphDraft graph = new SpellGraphDraft();
+        int root = graph.add(SpellWordId.BOLT, 0, 0).id();
+        int loose = graph.add(SpellWordId.ORB, 10, 20).id();
+        for (int i = 0; i < 7; i++) {
+            int split = graph.add(SpellWordId.SPLIT, 30 + i, 20).id();
+            assertTrue(graph.connect(loose, SpellPort.NEXT, split));
+            loose = split;
+        }
+        SpellProgram program = SpellGraphCompiler.compile(graph);
+        assertEquals(root, program.rootNode());
+        assertEquals(1, com.anthonyahellman.realityunfolded.spell.SpellProgramAnalysis
+            .estimatedManifestations(program));
+    }
+
+    @Test
+    void reachableManifestationEstimateTerminatesOnCycle() throws Exception {
+        SpellGraphDraft graph = new SpellGraphDraft();
+        int root = graph.add(SpellWordId.BOLT, 0, 0).id();
+        int split = graph.add(SpellWordId.SPLIT, 20, 0).id();
+        assertTrue(graph.connect(root, SpellPort.NEXT, split));
+        assertTrue(graph.connect(split, SpellPort.NEXT, root));
+        SpellProgram program = SpellGraphCompiler.compile(graph);
+        assertEquals(2, com.anthonyahellman.realityunfolded.spell.SpellProgramAnalysis
+            .estimatedManifestations(program));
+    }
+
     private static SpellGraphDraft branchGraph() {
         SpellGraphDraft graph = new SpellGraphDraft();
         int branch = graph.add(SpellWordId.IF, 0, 0).id();
