@@ -74,8 +74,9 @@ public final class SpellCommands {
                     "  #%d %s arg=%d power=%.2f next=%s", node.id(), node.word(),
                     node.integerArgument(), node.powerMultiplier(), node.next())), false);
             }
-            int cost = SpellManaCost.quote(program);
-            source.sendSuccess(() -> Component.literal("[RU] Provisional mana quote: " + cost), false);
+            SpellManaCost.Plan plan = SpellManaCost.plan(program);
+            source.sendSuccess(() -> Component.literal("[RU] Initial mana quote: " + plan.initialMana()
+                + (plan.segmented() ? " (additional prepaid segments)" : " (fully prepaid)")), false);
             return 1;
         } catch (SpellValidationException exception) {
             SpellDebug.validation(words, exception.getMessage());

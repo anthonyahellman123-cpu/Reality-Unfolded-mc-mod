@@ -2,6 +2,11 @@ package com.anthonyahellman.realityunfolded.spell.runtime;
 
 import com.anthonyahellman.realityunfolded.RealityUnfolded;
 import com.anthonyahellman.realityunfolded.entity.SpellManifestationEntity;
+import com.anthonyahellman.realityunfolded.mana.ManaData;
+import com.anthonyahellman.realityunfolded.mana.SpellManaCost;
+import com.anthonyahellman.realityunfolded.network.ModNetwork;
+import com.anthonyahellman.realityunfolded.spell.SpellValidationException;
+import net.minecraft.network.chat.Component;
 import com.anthonyahellman.realityunfolded.spell.SpellExecutionContext;
 import com.anthonyahellman.realityunfolded.spell.SpellExecutor;
 import com.anthonyahellman.realityunfolded.spell.SpellProgram;
@@ -42,6 +47,26 @@ public final class DelayedSpellRuntime {
             RealityUnfolded.LOGGER.warn("[RU SPELL] DELAY_REJECTED cast={} levelCount={} castCount={}",
                 context.castId(), levelContinuations.size(), castCount);
             return false;
+        }
+        if (program.segmentedPayment()) {
+            ServerPlayer payer = context.caster();
+            if (payer == null) return false;
+            double inheritedPower = context.manifestation() == null ? context.basePower()
+                : Math.max(context.basePower(), context.manifestation().spellPower());
+            int payment;
+            try {
+                payment = SpellManaCost.quoteContinuation(program, nodes, inheritedPower);
+            } catch (SpellValidationException invalid) {
+                RealityUnfolded.LOGGER.warn("[RU SPELL] Continuation refused: {}", invalid.getMessage());
+                return false;
+            }
+            if (payment > 0) {
+                if (!ManaData.get(payer).consume(payment)) {
+                    payer.displayClientMessage(Component.literal("[RU] Insufficient mana to preserve next spell segment"), true);
+                    return false;
+                }
+                ModNetwork.syncMana(payer);
+            }
         }
         int safeDelay = Math.max(1, Math.min(MAX_DELAY_TICKS, delayTicks));
         levelContinuations.add(new Continuation(context.level().getGameTime() + safeDelay,

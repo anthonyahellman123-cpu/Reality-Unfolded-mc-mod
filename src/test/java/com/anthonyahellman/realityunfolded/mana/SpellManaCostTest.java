@@ -36,9 +36,9 @@ class SpellManaCostTest {
         assertEquals(quote("BOLT"), SpellManaCost.quote(SpellGraphCompiler.compile(graph)));
     }
 
-    @Test void cyclicAndNonfiniteProgramsCannotExecuteForAnInvalidQuote() {
+    @Test void unboundedAndNonfiniteProgramsCannotExecuteForAnInvalidQuote() {
         SpellProgram cycle = new SpellProgram(0, List.of(
-            new SpellNode(0, SpellWordId.DELAY, 20, 1, List.of(0))), "");
+            new SpellNode(0, SpellWordId.BREAK, 0, 1, List.of(0))), "");
         SpellProgram infinite = new SpellProgram(0, List.of(
             new SpellNode(0, SpellWordId.EXPLOSION, 0, Double.POSITIVE_INFINITY, List.of())), "");
         assertThrows(SpellValidationException.class, () -> SpellManaCost.quote(cycle));
@@ -52,5 +52,29 @@ class SpellManaCostTest {
             new SpellNode(2, SpellWordId.BREAK, 0, 1, List.of(3)),
             new SpellNode(3, SpellWordId.IGNITE, 0, 1, List.of())), "");
         assertEquals(15, SpellManaCost.quote(diamond));
+    }
+    @Test void delayBoundedCyclesPrepayEachFiniteSegment() throws Exception {
+        SpellProgram cycle = new SpellProgram(0, List.of(
+            new SpellNode(0, SpellWordId.IGNITE, 0, 1, List.of(1)),
+            new SpellNode(1, SpellWordId.DELAY, 20, 1, List.of(0))), "");
+        SpellManaCost.Plan plan = SpellManaCost.plan(cycle);
+        assertTrue(plan.segmented());
+        assertEquals(9, plan.initialMana());
+        assertEquals(9, SpellManaCost.quoteContinuation(cycle, List.of(0), 1));
+        assertEquals(36, SpellManaCost.quoteContinuation(cycle, List.of(0), 2));
+        assertTrue(SpellProgram.load(cycle.withSegmentedPayment(true).save()).segmentedPayment());
+    }
+
+    @Test void rejectsUnboundedCycleHiddenBeyondDelay() {
+        SpellProgram program = new SpellProgram(0, List.of(
+            new SpellNode(0, SpellWordId.DELAY, 20, 1, List.of(1)),
+            new SpellNode(1, SpellWordId.IF, 0, 1, List.of(0, 1))), "");
+        assertThrows(SpellValidationException.class, () -> SpellManaCost.plan(program));
+    }
+
+    @Test void finiteDelayStaysFullyPrepaid() throws Exception {
+        SpellManaCost.Plan plan = SpellManaCost.plan(SpellParser.parse("BOLT DELAY(20) IMPACT IGNITE"));
+        assertFalse(plan.segmented());
+        assertEquals(19, plan.initialMana());
     }
 }

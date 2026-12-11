@@ -51,6 +51,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     private int[] impactContinuations = new int[0];
     private boolean delayed;
     private boolean orphanedDelay;
+    private boolean impactSpent;
     private ManifestationLifetime lifetime = new ManifestationLifetime(0);
     private Vec3 storedDelayMotion = Vec3.ZERO;
 
@@ -85,7 +86,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         if (!level().isClientSide()) {
             // The scheduler is deliberately ephemeral. Never resurrect a stranded
             // suspension from saved entity NBT after a restart/unload.
-            if (orphanedDelay || program == null || casterId == null || castId == null) {
+            if (orphanedDelay || (impactSpent && !delayed) || program == null || casterId == null || castId == null) {
                 discard();
                 return;
             }
@@ -151,7 +152,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     }
 
     public final boolean armImpact(List<Integer> continuations) {
-        if (!supportsImpact()) return false;
+        if (impactSpent || !supportsImpact()) return false;
         impactContinuations = continuations.stream().mapToInt(Integer::intValue).toArray();
         return true;
     }
@@ -224,16 +225,17 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
 
     @Override
     protected void onHit(HitResult result) {
-        if (delayed || isRemoved() || !supportsImpact() || level().isClientSide() || !(level() instanceof ServerLevel) || program == null) return;
+        if (delayed || impactSpent || isRemoved() || !supportsImpact() || level().isClientSide() || !(level() instanceof ServerLevel) || program == null) return;
         Entity target = result instanceof EntityHitResult entityHit ? entityHit.getEntity() : null;
         BlockPos block = result instanceof BlockHitResult blockHit ? blockHit.getBlockPos() : null;
         Direction face = result instanceof BlockHitResult blockHit ? blockHit.getDirection() : null;
         SpellExecutionContext impact = context(SpellPhase.IMPACT).atImpact(result.getLocation(), target, block, face);
         SpellDebug.impact(impact);
+        impactSpent = true;
         int[] armed = impactContinuations;
         impactContinuations = new int[0];
         for (int continuation : armed) SpellExecutor.execute(program, continuation, impact);
-        discard();
+        if (!delayed) discard();
     }
 
     public final SpellExecutionContext context(SpellPhase phase) {
@@ -245,6 +247,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     public final UUID manifestationId() { return manifestationId; }
     @Nullable public final UUID parentManifestationId() { return parentManifestationId; }
     public final UUID castId() { return castId; }
+    public final double spellPower() { return basePower; }
 
     @Override
     public void remove(RemovalReason reason) {
@@ -269,6 +272,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         tag.putInt("gravity_direction", gravityDirection);
         tag.putIntArray("impact_continuations", impactContinuations);
         tag.putBoolean("delayed", delayed);
+        tag.putBoolean("impact_spent", impactSpent);
         tag.putInt("active_lifetime_ticks", lifetime.activeTicks());
         tag.putDouble("delay_motion_x", storedDelayMotion.x);
         tag.putDouble("delay_motion_y", storedDelayMotion.y);
@@ -289,6 +293,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         gravityDirection = tag.getInt("gravity_direction");
         impactContinuations = tag.getIntArray("impact_continuations");
         delayed = tag.getBoolean("delayed");
+        impactSpent = tag.getBoolean("impact_spent");
         orphanedDelay = delayed;
         lifetime = new ManifestationLifetime(tag.getInt("active_lifetime_ticks"));
         storedDelayMotion = new Vec3(tag.getDouble("delay_motion_x"), tag.getDouble("delay_motion_y"),

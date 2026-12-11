@@ -10,16 +10,67 @@ import java.util.Set;
 /**
  * Provisional conservative prepayment for the current finite spell runtime.
  * A quote is based on executable edges, never the source string or client data.
- * Cyclic drafts remain editable; executing them awaits a bounded payment model.
+ * Cycles through DELAY may prepay one finite segment at a time.
  */
 public final class SpellManaCost {
     private SpellManaCost() {}
 
+    public record Plan(int initialMana, boolean segmented) {}
+
     public static int quote(SpellProgram program) throws SpellValidationException {
+        return plan(program).initialMana();
+    }
+
+    public static Plan plan(SpellProgram program) throws SpellValidationException {
+        try {
+            return new Plan(Math.max(1, quoteRoots(program, java.util.List.of(program.rootNode()), false)), false);
+        } catch (CycleDetected ignored) {
+            // Verify every reachable segment, not just the initial one. A cycle
+            // that bypasses all paid boundaries cannot be executed safely.
+            Set<Integer> visited = new HashSet<>();
+            ArrayDeque<Integer> nodes = new ArrayDeque<>();
+            nodes.add(program.rootNode());
+            try {
+                int initial = quoteRoots(program, java.util.List.of(program.rootNode()), true);
+                while (!nodes.isEmpty()) {
+                    int id = nodes.removeFirst();
+                    if (id == SpellProgram.TERMINAL || !visited.add(id)) continue;
+                    SpellNode node = program.node(id);
+                    if (node == null) throw new SpellValidationException("Mana quote references missing node " + id);
+                    if (node.word() == SpellWordId.DELAY) quoteRoots(program, node.next(), true);
+                    nodes.addAll(node.next());
+                }
+                return new Plan(Math.max(1, initial), true);
+            } catch (CycleDetected invalid) {
+                throw new SpellValidationException("Cycle requires a paid DELAY boundary on every repeating path");
+            }
+        }
+    }
+
+    /** Called exactly once when a segmented cast schedules a new continuation. */
+    public static int quoteContinuation(SpellProgram program, java.util.List<Integer> roots, double inheritedPower)
+        throws SpellValidationException {
+        try {
+            int base = quoteRoots(program, roots, true);
+            if (!Double.isFinite(inheritedPower) || inheritedPower <= 0) {
+                throw new SpellValidationException("Invalid continuation power");
+            }
+            double scaled = Math.ceil(base * Math.pow(Math.max(1, inheritedPower), 2));
+            if (!Double.isFinite(scaled) || scaled > Integer.MAX_VALUE) {
+                throw new SpellValidationException("Continuation mana quote exceeds supported range");
+            }
+            return (int) scaled;
+        } catch (CycleDetected invalid) {
+            throw new SpellValidationException("Unbounded continuation cannot be prepaid");
+        }
+    }
+
+    private static int quoteRoots(SpellProgram program, java.util.List<Integer> roots, boolean stopAtDelay)
+        throws SpellValidationException {
         Map<Integer, Integer> totals = new HashMap<>();
         Set<Integer> active = new HashSet<>();
         ArrayDeque<Visit> pending = new ArrayDeque<>();
-        pending.push(new Visit(program.rootNode(), false));
+        for (int root : roots) pending.push(new Visit(root, false));
         while (!pending.isEmpty()) {
             Visit visit = pending.pop();
             int id = visit.id();
@@ -28,10 +79,12 @@ public final class SpellManaCost {
             if (node == null) throw new SpellValidationException("Mana quote references missing node " + id);
             if (!visit.exit()) {
                 if (!active.add(id)) {
-                    throw new SpellValidationException("Cyclic spell cannot yet be prepaid safely");
+                    throw new CycleDetected();
                 }
                 pending.push(new Visit(id, true));
-                for (int child : node.next()) pending.push(new Visit(child, false));
+                if (!(stopAtDelay && node.word() == SpellWordId.DELAY)) {
+                    for (int child : node.next()) pending.push(new Visit(child, false));
+                }
                 continue;
             }
             double power = node.powerMultiplier();
@@ -41,7 +94,7 @@ public final class SpellManaCost {
             double scale = Math.pow(Math.max(1.0D, power), 2);
             double own = WordRegistry.presentation(node.word()).manaCost() * scale;
             double downstream = 0;
-            for (int child : node.next()) {
+            for (int child : stopAtDelay && node.word() == SpellWordId.DELAY ? java.util.List.<Integer>of() : node.next()) {
                 int cost = child == SpellProgram.TERMINAL ? 0 : totals.get(child);
                 downstream = node.word() == SpellWordId.IF ? Math.max(downstream, cost) : downstream + cost;
             }
@@ -68,8 +121,12 @@ public final class SpellManaCost {
             totals.put(id, (int) total);
             active.remove(id);
         }
-        return Math.max(1, totals.getOrDefault(program.rootNode(), 0));
+        long sum = 0;
+        for (int root : roots) sum += totals.getOrDefault(root, 0);
+        if (sum > Integer.MAX_VALUE) throw new SpellValidationException("Continuation quote exceeds supported range");
+        return (int) sum;
     }
 
+    private static final class CycleDetected extends RuntimeException {}
     private record Visit(int id, boolean exit) {}
 }

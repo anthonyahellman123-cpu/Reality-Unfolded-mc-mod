@@ -19,7 +19,9 @@ public final class SpellCastService {
     }
 
     public static CastResult cast(ServerPlayer player, SpellProgram program) throws SpellValidationException {
-        int cost = SpellManaCost.quote(program);
+        SpellManaCost.Plan plan = SpellManaCost.plan(program);
+        int cost = plan.initialMana();
+        program = program.withSegmentedPayment(plan.segmented());
         ManaData mana = ManaData.get(player);
         if (!mana.consume(cost)) {
             throw new SpellValidationException("Insufficient mana: need " + cost + ", have " + mana.current());

@@ -573,7 +573,7 @@ public final class GrimoireScreen extends Screen {
         graphics.drawString(font, "FORCE  " + summary.force(), infoX, top + 22, 0xFFE5D5FA, false);
         int manaX = Math.min(width - 340, infoX + 150);
         if (manaX > infoX + 80) {
-            graphics.drawString(font, "MANA  " + (summary.informationalManaCost() < 0 ? "unquoted" : summary.informationalManaCost() + " (est.)"),
+            graphics.drawString(font, "MANA  " + (summary.informationalManaCost() < 0 ? "unquoted" : summary.informationalManaCost() + " (initial)"),
                 manaX, top + 22, 0xFFBDA9D8, false);
         }
         graphics.drawString(font, trim(status, Math.max(100, width - 16)), 8, top + 43, statusColor, false);

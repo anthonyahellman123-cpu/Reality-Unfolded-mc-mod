@@ -14,12 +14,24 @@ public final class SpellProgram {
     private final int rootNode;
     private final Map<Integer, SpellNode> nodes;
     private final String source;
+    private final boolean segmentedPayment;
 
     public SpellProgram(int rootNode, List<SpellNode> nodes, String source) {
+        this(rootNode, nodes, source, false);
+    }
+
+    private SpellProgram(int rootNode, List<SpellNode> nodes, String source, boolean segmentedPayment) {
+        this.segmentedPayment = segmentedPayment;
         this.rootNode = rootNode;
         this.nodes = new LinkedHashMap<>();
         for (SpellNode node : nodes) this.nodes.put(node.id(), node);
         this.source = source;
+    }
+
+    public boolean segmentedPayment() { return segmentedPayment; }
+
+    public SpellProgram withSegmentedPayment(boolean value) {
+        return new SpellProgram(rootNode, nodes(), source, value);
     }
 
     public int rootNode() {
@@ -41,6 +53,7 @@ public final class SpellProgram {
     public CompoundTag save() {
         CompoundTag tag = new CompoundTag();
         tag.putInt("root", rootNode);
+        tag.putBoolean("segmented_payment", segmentedPayment);
         tag.putString("source", source);
         ListTag serializedNodes = new ListTag();
         for (SpellNode node : nodes.values()) serializedNodes.add(node.save());
@@ -54,6 +67,6 @@ public final class SpellProgram {
         for (int i = 0; i < serializedNodes.size(); i++) {
             nodes.add(SpellNode.load(serializedNodes.getCompound(i)));
         }
-        return new SpellProgram(tag.getInt("root"), nodes, tag.getString("source"));
+        return new SpellProgram(tag.getInt("root"), nodes, tag.getString("source"), tag.getBoolean("segmented_payment"));
     }
 }
