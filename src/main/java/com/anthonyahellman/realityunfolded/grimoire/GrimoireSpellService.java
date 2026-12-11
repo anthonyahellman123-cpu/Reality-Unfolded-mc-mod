@@ -96,7 +96,7 @@ public final class GrimoireSpellService {
 
         try {
             SpellCastService.CastResult cast = SpellCastService.cast(player, compile(slot));
-            return Result.success(slot.name() + " — cast " + cast.castId());
+            return Result.success(slot.name() + " — " + cast.manaCost() + " mana | " + String.format(java.util.Locale.ROOT, "%.1f", cast.manaRemaining()) + " left");
         } catch (SpellValidationException exception) {
             SpellDebug.validation(slot.source(), exception.getMessage());
             return Result.failure("Invalid saved spell: " + exception.getMessage());

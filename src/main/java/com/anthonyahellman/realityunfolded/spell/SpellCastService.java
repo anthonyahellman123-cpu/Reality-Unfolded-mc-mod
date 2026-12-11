@@ -1,5 +1,7 @@
 package com.anthonyahellman.realityunfolded.spell;
 
+import com.anthonyahellman.realityunfolded.mana.ManaData;
+import com.anthonyahellman.realityunfolded.mana.SpellManaCost;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.BlockHitResult;
@@ -16,7 +18,12 @@ public final class SpellCastService {
         return cast(player, SpellParser.parse(source));
     }
 
-    public static CastResult cast(ServerPlayer player, SpellProgram program) {
+    public static CastResult cast(ServerPlayer player, SpellProgram program) throws SpellValidationException {
+        int cost = SpellManaCost.quote(program);
+        ManaData mana = ManaData.get(player);
+        if (!mana.consume(cost)) {
+            throw new SpellValidationException("Insufficient mana: need " + cost + ", have " + mana.current());
+        }
         UUID castId = UUID.randomUUID();
         HitResult lookedAt = player.pick(64.0D, 0.0F, false);
         BlockHitResult blockHit = lookedAt instanceof BlockHitResult hit ? hit : null;
@@ -26,8 +33,8 @@ public final class SpellCastService {
             blockHit == null ? null : blockHit.getBlockPos(),
             blockHit == null ? null : blockHit.getDirection(), null, null, false, false, 1.0D);
         SpellExecutor.begin(program, execution);
-        return new CastResult(castId, program.source());
+        return new CastResult(castId, program.source(), cost, mana.current());
     }
 
-    public record CastResult(UUID castId, String source) {}
+    public record CastResult(UUID castId, String source, int manaCost, double manaRemaining) {}
 }

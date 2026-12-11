@@ -1,6 +1,8 @@
 package com.anthonyahellman.realityunfolded.command;
 
 import com.anthonyahellman.realityunfolded.RealityUnfolded;
+import com.anthonyahellman.realityunfolded.mana.ManaData;
+import com.anthonyahellman.realityunfolded.mana.SpellManaCost;
 import com.anthonyahellman.realityunfolded.spell.SpellDebug;
 import com.anthonyahellman.realityunfolded.spell.SpellCastService;
 import com.anthonyahellman.realityunfolded.spell.SpellNode;
@@ -37,6 +39,8 @@ public final class SpellCommands {
             .then(Commands.literal("inspect")
                 .then(Commands.argument("words", StringArgumentType.greedyString())
                     .executes(context -> inspect(context.getSource(), StringArgumentType.getString(context, "words")))))
+            .then(Commands.literal("mana")
+                .executes(context -> mana(context.getSource())))
             .then(Commands.literal("links")
                 .executes(context -> links(context.getSource())))
             .then(Commands.literal("examples")
@@ -47,7 +51,7 @@ public final class SpellCommands {
         try {
             ServerPlayer player = source.getPlayerOrException();
             SpellCastService.CastResult result = SpellCastService.cast(player, words);
-            source.sendSuccess(() -> Component.literal("[RU] Cast " + result.castId() + ": " + result.source()), false);
+            source.sendSuccess(() -> Component.literal("[RU] Cast " + result.castId() + ": " + result.source() + " | mana spent " + result.manaCost() + " | remaining " + result.manaRemaining()), false);
             return 1;
         } catch (SpellValidationException exception) {
             SpellDebug.validation(words, exception.getMessage());
@@ -70,12 +74,21 @@ public final class SpellCommands {
                     "  #%d %s arg=%d power=%.2f next=%s", node.id(), node.word(),
                     node.integerArgument(), node.powerMultiplier(), node.next())), false);
             }
+            int cost = SpellManaCost.quote(program);
+            source.sendSuccess(() -> Component.literal("[RU] Provisional mana quote: " + cost), false);
             return 1;
         } catch (SpellValidationException exception) {
             SpellDebug.validation(words, exception.getMessage());
             source.sendFailure(Component.literal("[RU] Invalid spell: " + exception.getMessage()));
             return 0;
         }
+    }
+
+    private static int mana(CommandSourceStack source) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        ManaData mana = ManaData.get(source.getPlayerOrException());
+        source.sendSuccess(() -> Component.literal("[RU] Mana: " + mana.current() + " / " + mana.maximum()
+            + " | regeneration: " + mana.regenPerSecond() + "/s"), false);
+        return 1;
     }
 
     private static int links(CommandSourceStack source) {

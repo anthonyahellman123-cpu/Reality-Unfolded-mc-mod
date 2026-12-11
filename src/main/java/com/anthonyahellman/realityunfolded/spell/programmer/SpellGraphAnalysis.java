@@ -1,5 +1,7 @@
 package com.anthonyahellman.realityunfolded.spell.programmer;
 
+import com.anthonyahellman.realityunfolded.mana.SpellManaCost;
+import com.anthonyahellman.realityunfolded.spell.SpellValidationException;
 import com.anthonyahellman.realityunfolded.spell.SpellForce;
 import com.anthonyahellman.realityunfolded.spell.WordRegistry;
 
@@ -13,12 +15,16 @@ public final class SpellGraphAnalysis {
     public static Summary summarize(SpellGraphDraft graph) {
         Set<Integer> connected = SpellGraphCompiler.connectedNodeIds(graph);
         EnumSet<SpellForce> forces = EnumSet.noneOf(SpellForce.class);
-        int mana = 0;
+        int mana = -1;
         for (SpellGraphDraft.Node node : graph.nodes()) {
             if (!connected.contains(node.id())) continue;
             var presentation = WordRegistry.presentation(node.word());
             forces.addAll(presentation.forces());
-            mana += presentation.manaCost();
+        }
+        try {
+            mana = SpellManaCost.quote(SpellGraphCompiler.compile(graph));
+        } catch (SpellValidationException | IllegalStateException ignored) {
+            // A draft can be editable without having an executable price yet.
         }
         String force = forces.isEmpty() ? "Unresolved" : forces.stream()
             .map(value -> value.name().charAt(0) + value.name().substring(1).toLowerCase())
