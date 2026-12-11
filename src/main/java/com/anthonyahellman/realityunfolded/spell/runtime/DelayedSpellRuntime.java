@@ -92,8 +92,7 @@ public final class DelayedSpellRuntime {
         List<Continuation> continuations = CONTINUATIONS.get(level);
         if (continuations == null) return 0;
         int before = continuations.size();
-        continuations.removeIf(value -> value.context.caster() != null
-            && value.context.caster().getUUID().equals(casterId));
+        continuations.removeIf(value -> casterId.equals(value.context.casterId()));
         if (continuations.isEmpty()) CONTINUATIONS.remove(level);
         int removed = before - continuations.size();
         if (removed > 0) RealityUnfolded.LOGGER.info(

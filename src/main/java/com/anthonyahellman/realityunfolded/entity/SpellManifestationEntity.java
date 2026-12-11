@@ -152,6 +152,10 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
             ? new Vec3(0, 0, 1) : getDeltaMovement().normalize();
         double spreadDegrees = Math.min(42.0D, 12.0D * (safeChildren - 1));
         for (int index = 0; index < safeChildren; index++) {
+            if (!continuations.isEmpty() && !SpellExecutor.canResumeSynchronously()) {
+                SpellDebug.termination(parentContext, "split continuation budget exceeded");
+                break;
+            }
             double fraction = safeChildren == 1 ? 0.5D : (double) index / (safeChildren - 1);
             double yaw = Math.toRadians(-spreadDegrees / 2.0D + spreadDegrees * fraction);
             Vec3 direction = currentDirection.yRot((float) yaw);

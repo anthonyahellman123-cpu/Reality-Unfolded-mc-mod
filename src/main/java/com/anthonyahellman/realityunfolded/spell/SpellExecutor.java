@@ -5,7 +5,8 @@ import java.util.List;
 import java.util.Set;
 
 public final class SpellExecutor {
-    private static final int MAX_NODES_PER_RESUME = 256;
+    // A guard only, not spell state; always cleared when the outer invocation ends.
+    private static final ThreadLocal<ExecutionBudget> ACTIVE_BUDGET = new ThreadLocal<>();
 
     private SpellExecutor() {}
 
@@ -15,16 +16,40 @@ public final class SpellExecutor {
     }
 
     public static void execute(SpellProgram program, int nodeId, SpellExecutionContext context) {
-        execute(program, nodeId, context, new HashSet<>(), 0);
+        ExecutionBudget budget = ACTIVE_BUDGET.get();
+        boolean outermost = budget == null;
+        if (outermost) {
+            budget = new ExecutionBudget();
+            ACTIVE_BUDGET.set(budget);
+        }
+        try {
+            if (!budget.enterResume()) {
+                SpellDebug.termination(context, "synchronous resume budget exceeded");
+                return;
+            }
+            try {
+                execute(program, nodeId, context, new HashSet<>(), budget);
+            } finally {
+                budget.exitResume();
+            }
+        } finally {
+            if (outermost) ACTIVE_BUDGET.remove();
+        }
+    }
+
+    /** Prevents nested manifestation creation from starting a fresh synchronous budget. */
+    public static boolean canResumeSynchronously() {
+        ExecutionBudget budget = ACTIVE_BUDGET.get();
+        return budget == null || budget.canResume();
     }
 
     private static void execute(SpellProgram program, int nodeId, SpellExecutionContext context,
-                                Set<Integer> activePath, int executed) {
+                                Set<Integer> activePath, ExecutionBudget budget) {
         if (nodeId == SpellProgram.TERMINAL) {
             SpellDebug.termination(context, "terminal continuation");
             return;
         }
-        if (executed >= MAX_NODES_PER_RESUME) {
+        if (!budget.consumeNode()) {
             SpellDebug.termination(context, "execution budget exceeded");
             return;
         }
@@ -53,7 +78,7 @@ public final class SpellExecutor {
             return;
         }
         for (int child : next) {
-            execute(program, child, outcome.context(), new HashSet<>(activePath), executed + 1);
+            execute(program, child, outcome.context(), new HashSet<>(activePath), budget);
         }
     }
 }
