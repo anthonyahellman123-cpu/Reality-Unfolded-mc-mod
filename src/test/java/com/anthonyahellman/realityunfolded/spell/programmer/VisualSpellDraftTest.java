@@ -59,14 +59,22 @@ class VisualSpellDraftTest {
     }
 
     @Test
-    void allNewWordsCanEnterTheVisualDraftWithoutRawTyping() {
-        VisualSpellDraft draft = new VisualSpellDraft();
-        for (SpellWordId word : SpellWordId.values()) draft.append(word);
+    void everyRegisteredWordRoundTripsThroughItsOwnVisualDraft() throws Exception {
+        for (SpellWordId word : SpellWordId.values()) {
+            VisualSpellDraft draft = new VisualSpellDraft();
+            draft.append(word);
+            assertEquals(word, draft.nodes().get(0).word());
+            assertEquals(draft.nodes(), VisualSpellDraft.fromSource(draft.source()).nodes());
+        }
+    }
 
-        assertEquals(SpellWordId.values().length, draft.nodes().size());
-        assertTrue(draft.source().contains("SELF"));
-        assertTrue(draft.source().contains("DELAY(20)"));
-        assertTrue(draft.source().contains("ANTI_GRAVITY"));
-        assertTrue(draft.source().contains("ORB"));
+    @Test
+    void appendingPastCapacityPreservesTheExistingDraft() {
+        VisualSpellDraft draft = new VisualSpellDraft();
+        for (int i = 0; i < VisualSpellDraft.MAX_GLYPHS; i++) draft.append(SpellWordId.RISE);
+        var full = draft.nodes();
+        draft.append(SpellWordId.SINK);
+        assertEquals(VisualSpellDraft.MAX_GLYPHS, full.size());
+        assertEquals(full, draft.nodes());
     }
 }
