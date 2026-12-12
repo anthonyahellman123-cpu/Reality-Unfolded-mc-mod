@@ -26,6 +26,17 @@ public final class MotionBehavior {
         return motion.scale(next / speed);
     }
 
+    /** Apply one signed impulse, keeping motion perpendicular to the impulse before bounding speed. */
+    public static Vec3 impulse(Vec3 motion, Vec3 direction, double strength) {
+        double length = direction.length();
+        if (!Double.isFinite(length) || length < 1.0e-6 || !Double.isFinite(strength)) return motion;
+        Vec3 next = motion.add(direction.scale(Math.max(-MAX_SPEED, Math.min(MAX_SPEED, strength)) / length));
+        double speed = next.length();
+        if (!Double.isFinite(speed)) return motion;
+        double limit = Math.max(MAX_SPEED, motion.length());
+        return speed > limit ? next.scale(limit / speed) : next;
+    }
+
     /** Suspend vertical drift on activation; later explicit motion may still move the subject. */
     public static Vec3 floatMotion(Vec3 motion) {
         return new Vec3(motion.x, 0.0D, motion.z);

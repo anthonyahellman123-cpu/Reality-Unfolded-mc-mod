@@ -30,7 +30,10 @@ public enum SpellWordId {
     SUSTAIN(false),
     CASTER(false),
     FLOAT(false),
-    DECELERATE(false);
+    DECELERATE(false),
+    BLAST(true),
+    VACUUM(true),
+    REDIRECT(false);
 
     private final boolean acceptsPower;
 

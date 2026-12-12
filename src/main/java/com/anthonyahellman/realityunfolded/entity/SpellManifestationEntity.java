@@ -51,6 +51,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     @Nullable protected UUID parentManifestationId;
     protected double basePower = 1.0D;
     private boolean homing;
+    private boolean redirected;
     private boolean legacyHomeFallback;
     @Nullable private UUID homingTargetId;
     private int gravityDirection;
@@ -145,6 +146,22 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         legacyHomeFallback = allowLegacyFallback;
     }
 
+    public final void enableRedirect() {
+        redirected = true;
+    }
+
+    public final Vec3 effectiveMotion() {
+        return delayed ? storedDelayMotion : getDeltaMovement();
+    }
+
+    public final void acceptImpulse(Vec3 velocity) {
+        if (delayed) storedDelayMotion = velocity;
+        else {
+            setDeltaMovement(velocity);
+            hasImpulse = true;
+        }
+    }
+
     public final void accelerate() {
         speedTrend = MotionBehavior.adjustTrend(speedTrend, 1);
     }
@@ -221,6 +238,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
             SpellManifestationEntity child = createChild(serverLevel, manifestationId,
                 position().add(direction.scale(0.2D)), direction, basePower);
             child.homing = homing;
+            child.redirected = redirected;
             child.homingTargetId = homingTargetId;
             child.legacyHomeFallback = legacyHomeFallback;
             child.gravityDirection = gravityDirection;
@@ -244,8 +262,9 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         Vec3 current = getDeltaMovement();
         if (desired.lengthSqr() < 0.0001D || current.lengthSqr() < 0.0001D) return;
         double speed = current.length();
-        setDeltaMovement(current.normalize().scale(1.0D - HOME_STEERING)
-            .add(desired.normalize().scale(HOME_STEERING)).normalize().scale(speed));
+        double steering = redirected ? 0.65D : HOME_STEERING;
+        setDeltaMovement(current.normalize().scale(1.0D - steering)
+            .add(desired.normalize().scale(steering)).normalize().scale(speed));
         hasImpulse = true;
     }
 
@@ -323,6 +342,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         if (homingTargetId != null) tag.putUUID("homing_target", homingTargetId);
         tag.putDouble("base_power", basePower);
         tag.putBoolean("homing", homing);
+        tag.putBoolean("redirected", redirected);
         tag.putBoolean("legacy_home_fallback", legacyHomeFallback);
         tag.putInt("gravity_direction", gravityDirection);
         tag.putInt("speed_trend", speedTrend);
@@ -347,6 +367,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         homingTargetId = tag.hasUUID("homing_target") ? tag.getUUID("homing_target") : null;
         basePower = tag.getDouble("base_power");
         homing = tag.getBoolean("homing");
+        redirected = tag.getBoolean("redirected");
         legacyHomeFallback = tag.getBoolean("legacy_home_fallback");
         gravityDirection = Integer.compare(tag.getInt("gravity_direction"), 0);
         speedTrend = MotionBehavior.boundedTrend(tag.getInt("speed_trend"));

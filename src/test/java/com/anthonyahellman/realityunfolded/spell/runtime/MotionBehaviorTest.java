@@ -37,4 +37,25 @@ class MotionBehaviorTest {
         assertEquals(17, SpellManaCost.quote(compiled));
         assertEquals(SpellWordId.FLOAT, compiled.node(3).word());
     }
+
+    @Test void opposingImpulsesPreserveTangentialMotion() {
+        Vec3 motion = new Vec3(0, 1, 0);
+        Vec3 direction = new Vec3(8, 0, 0);
+        Vec3 pushed = MotionBehavior.impulse(motion, direction, 0.75);
+        assertEquals(new Vec3(0.75, 1, 0), pushed);
+        assertEquals(motion, MotionBehavior.impulse(pushed, direction, -0.75));
+        assertEquals(motion, MotionBehavior.impulse(motion, Vec3.ZERO, 1));
+        assertEquals(motion, MotionBehavior.impulse(motion, direction, Double.NaN));
+        assertEquals(4, MotionBehavior.impulse(new Vec3(3, 0, 0), direction, 4).length(), 1e-8);
+        assertEquals(6, MotionBehavior.impulse(new Vec3(6, 0, 0), direction, 1).length(), 1e-8);
+    }
+
+    @Test void impulseAndSteeringGlyphsRoundTripWithTheSamePrice() throws Exception {
+        SpellProgram program = SpellParser.parse("BOLT HOME REDIRECT IMPACT VACUUM BLAST");
+        SpellGraphDraft graph = SpellGraphCodec.fromProgram(program);
+        SpellProgram restored = SpellGraphCompiler.compile(SpellGraphCodec.decode(SpellGraphCodec.encode(graph)));
+        assertEquals(program.nodes(), restored.nodes());
+        assertEquals(22, SpellManaCost.quote(program));
+        assertEquals(SpellManaCost.quote(program), SpellManaCost.quote(restored));
+    }
 }

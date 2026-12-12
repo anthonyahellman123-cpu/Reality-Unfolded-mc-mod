@@ -14,6 +14,12 @@ public final class WordRegistry {
         new EnumMap<>(SpellWordId.class);
 
     static {
+        register(SpellWordId.BLAST, new ImpulseWord(), "Blast", "»", "MOTION",
+            "Pushes a selected subject forward, or surrounding subjects outward from a point.");
+        register(SpellWordId.VACUUM, new ImpulseWord(), "Vacuum", "◎", "MOTION",
+            "Pulls nearby physical subjects toward the selected point once.");
+        register(SpellWordId.REDIRECT, new RedirectWord(), "Redirect", "↪", "MOTION",
+            "Strengthens course corrections on this manifestation when steering is active.");
         register(SpellWordId.BOLT, new BoltWord(), "Bolt", "◆", "MANIFESTATION",
             "Creates a directed bolt manifestation.");
         register(SpellWordId.BREAK, new BreakWord(), "Break", "▰", "WORLD",

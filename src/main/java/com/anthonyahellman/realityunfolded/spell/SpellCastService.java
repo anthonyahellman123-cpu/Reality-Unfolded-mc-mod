@@ -29,7 +29,7 @@ public final class SpellCastService {
         com.anthonyahellman.realityunfolded.network.ModNetwork.syncMana(player);
         UUID castId = UUID.randomUUID();
         HitResult lookedAt = player.pick(64.0D, 0.0F, false);
-        BlockHitResult blockHit = lookedAt instanceof BlockHitResult hit ? hit : null;
+        BlockHitResult blockHit = lookedAt instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK ? hit : null;
         Vec3 origin = player.getEyePosition().add(player.getLookAngle().scale(0.6D));
         SpellExecutionContext execution = new SpellExecutionContext((ServerLevel) player.level(),
             player.getUUID(), castId, castId, null, SpellPhase.CAST, origin, null, null,
