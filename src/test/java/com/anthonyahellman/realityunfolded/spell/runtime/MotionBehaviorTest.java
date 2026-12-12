@@ -58,4 +58,27 @@ class MotionBehaviorTest {
         assertEquals(22, SpellManaCost.quote(program));
         assertEquals(SpellManaCost.quote(program), SpellManaCost.quote(restored));
     }
+
+    @Test void verticalTravelReversesGraduallyAndPreservesHorizontalMotion() {
+        Vec3 motion = new Vec3(1, 0, 2);
+        for (int tick = 0; tick < 20; tick++) motion = MotionBehavior.verticalTravelStep(motion, 1);
+        assertEquals(0.30, motion.y, 1e-8);
+        assertEquals(0.255, MotionBehavior.verticalTravelStep(motion, -1).y, 1e-8);
+        for (int tick = 0; tick < 20; tick++) motion = MotionBehavior.verticalTravelStep(motion, -1);
+        assertEquals(-0.30, motion.y, 1e-8);
+        assertEquals(1, motion.x, 1e-8);
+        assertEquals(2, motion.z, 1e-8);
+        Vec3 launched = new Vec3(0, 1, 0);
+        assertEquals(launched, MotionBehavior.verticalTravelStep(launched, 1));
+        assertEquals(launched, MotionBehavior.verticalTravelStep(launched, 0));
+    }
+
+    @Test void verticalTravelRoundTripsThroughTheCanvasAndSharesTextPricing() throws Exception {
+        SpellProgram text = SpellParser.parse("ORB RISE DELAY(20) SINK");
+        SpellGraphDraft graph = SpellGraphCodec.fromProgram(text);
+        SpellProgram compiled = SpellGraphCompiler.compile(SpellGraphCodec.decode(SpellGraphCodec.encode(graph)));
+        assertEquals(text.nodes(), compiled.nodes());
+        assertEquals(17, SpellManaCost.quote(compiled));
+        assertEquals(SpellManaCost.quote(text), SpellManaCost.quote(compiled));
+    }
 }

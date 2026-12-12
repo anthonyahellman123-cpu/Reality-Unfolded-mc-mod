@@ -37,6 +37,15 @@ public final class MotionBehavior {
         return speed > limit ? next.scale(limit / speed) : next;
     }
 
+    /** Steer toward a signed cruising speed while leaving horizontal motion and faster external impulses intact. */
+    public static Vec3 verticalTravelStep(Vec3 motion, int direction) {
+        int sign = Integer.signum(direction);
+        double along = motion.y * sign;
+        if (sign == 0 || along >= 0.30D) return motion;
+        double delta = Math.min(0.045D, 0.30D - along);
+        return new Vec3(motion.x, motion.y + sign * delta, motion.z);
+    }
+
     /** Suspend vertical drift on activation; later explicit motion may still move the subject. */
     public static Vec3 floatMotion(Vec3 motion) {
         return new Vec3(motion.x, 0.0D, motion.z);

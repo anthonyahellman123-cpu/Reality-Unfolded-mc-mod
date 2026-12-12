@@ -14,6 +14,10 @@ public final class WordRegistry {
         new EnumMap<>(SpellWordId.class);
 
     static {
+        register(SpellWordId.RISE, new VerticalTravelWord(), "Rise", "⇡", "MOTION",
+            "Gradually moves the current manifestation upward through open space or fluid.");
+        register(SpellWordId.SINK, new VerticalTravelWord(), "Sink", "⇣", "MOTION",
+            "Gradually moves the current manifestation downward through open space or fluid.");
         register(SpellWordId.BLAST, new ImpulseWord(), "Blast", "»", "MOTION",
             "Pushes a selected subject forward, or surrounding subjects outward from a point.");
         register(SpellWordId.VACUUM, new ImpulseWord(), "Vacuum", "◎", "MOTION",

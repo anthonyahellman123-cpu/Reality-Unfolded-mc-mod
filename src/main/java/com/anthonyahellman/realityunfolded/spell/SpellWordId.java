@@ -33,7 +33,9 @@ public enum SpellWordId {
     DECELERATE(false),
     BLAST(true),
     VACUUM(true),
-    REDIRECT(false);
+    REDIRECT(false),
+    RISE(false),
+    SINK(false);
 
     private final boolean acceptsPower;
 

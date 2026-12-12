@@ -1,7 +1,6 @@
 package com.anthonyahellman.realityunfolded.entity;
 
 import com.anthonyahellman.realityunfolded.spell.SpellProgram;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
@@ -27,12 +26,12 @@ public final class SpellOrbEntity extends SpellManifestationEntity {
 
     @Override protected int maximumLifetimeTicks() { return 600; }
     @Override protected void clientParticles() {
-        level().addParticle(ParticleTypes.REVERSE_PORTAL, getX(), getY(), getZ(), 0, 0.01D, 0);
-        level().addParticle(ParticleTypes.ENCHANT, getX(), getY(), getZ(), 0, 0, 0);
-    }
-    @Override protected void serverParticles(ServerLevel level) {
-        level.sendParticles(ParticleTypes.REVERSE_PORTAL, getX(), getY(), getZ(),
-            3, 0.16D, 0.16D, 0.16D, 0.01D);
+        double phase = tickCount * 0.31D + getId();
+        double x = Math.cos(phase) * 0.19D;
+        double z = Math.sin(phase) * 0.19D;
+        double y = Math.sin(phase * 2.0D) * 0.08D;
+        level().addParticle(VoidTrail.INDIGO, getX() + x, getY() + y, getZ() + z, 0, 0, 0);
+        level().addParticle(VoidTrail.SILVER, getX() - x, getY() - y, getZ() - z, 0, 0, 0);
     }
     @Override protected SpellManifestationEntity createChild(ServerLevel level, @Nullable UUID parent,
                                                               Vec3 position, Vec3 direction, double power) {
