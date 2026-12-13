@@ -16,6 +16,7 @@ public final class SpellProgram {
     private final String source;
     private final boolean segmentedPayment;
     private final boolean needsHistory;
+    private final boolean hasChain;
 
     public SpellProgram(int rootNode, List<SpellNode> nodes, String source) {
         this(rootNode, nodes, source, false);
@@ -27,8 +28,11 @@ public final class SpellProgram {
         this.nodes = new LinkedHashMap<>();
         for (SpellNode node : nodes) this.nodes.put(node.id(), node);
         this.source = source;
+        this.hasChain = nodes.stream().anyMatch(n -> n.word() == SpellWordId.CHAIN);
         this.needsHistory = nodes.stream().anyMatch(n -> n.word() == SpellWordId.RETRACE);
     }
+
+    public boolean hasChain() { return hasChain; }
 
     public boolean needsHistory() { return needsHistory; }
 

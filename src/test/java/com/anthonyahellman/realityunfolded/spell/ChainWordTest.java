@@ -25,6 +25,21 @@ class ChainWordTest {
         assertThrows(SpellValidationException.class, () -> SpellParser.parse("CHAIN(8) CHAIN(8) ORB SPLIT"));
     }
 
+    @Test void onlyReachedTargetsBuyTheirSuffixAndNestedChainsNeverDoubleCharge() throws Exception {
+        var p = SpellParser.parse("ENTITY HOSTILE CHAIN(4) ORB TIMER(5)");
+        var plan = SpellManaCost.plan(p);
+        assertEquals(51, plan.initialMana());
+        assertEquals(4, SpellManaCost.entryPayment(p, plan));
+        assertEquals(11, SpellManaCost.quoteRecipient(p, p.node(2), 1, false));
+        assertEquals(12, SpellManaCost.quoteRecipient(p, p.node(2), 1, true));
+        assertEquals(48, SpellManaCost.quoteRecipient(p, p.node(2), 2, true));
+        var nested = SpellParser.parse("ENTITY CHAIN(2) CHAIN(2) ORB");
+        assertEquals(3, SpellManaCost.entryPayment(nested, SpellManaCost.plan(nested)));
+        assertEquals(2, SpellManaCost.quoteRecipient(nested, nested.node(1), 1, false));
+        assertEquals(9, SpellManaCost.quoteRecipient(nested, nested.node(2), 1, true));
+        assertEquals(2, SpellManaCost.quoteContinuation(nested, List.of(1), 1));
+    }
+
     @Test void badCountsCannotBypassCostValidation() {
         for (String invalid : List.of("CHAIN(0)", "CHAIN(9)", "CHAIN(-1)")) {
             assertThrows(SpellValidationException.class, () -> SpellParser.parse(invalid));

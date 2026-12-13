@@ -1,5 +1,7 @@
 package com.anthonyahellman.realityunfolded.spell.word;
 
+import com.anthonyahellman.realityunfolded.mana.ManaData;
+import com.anthonyahellman.realityunfolded.mana.SpellManaCost;
 import com.anthonyahellman.realityunfolded.network.ModNetwork;
 import com.anthonyahellman.realityunfolded.network.SpellVisualPacket;
 import com.anthonyahellman.realityunfolded.spell.*;
@@ -28,14 +30,31 @@ public final class ChainWord implements SpellWord {
         int count = Math.min(WordRegistry.CHAIN_TARGETS.maximum(), node.integerArgument());
         Vec3 previous = null;
         while (current != null && visited.size() < count && SpellExecutor.canResumeSynchronously()) {
-            if (!current.isAlive() || current.isSpectator() || !context.permits(current)
-                || current.level() != context.level() || !visited.add(current.getUUID())) break;
+            if (current.level() != context.level() || visited.contains(current.getUUID())
+                || !TargetResolver.matches(context, query, current)) break;
+            var payer = context.caster();
+            if (payer == null) break;
+            int cost;
+            try {
+                cost = SpellManaCost.quoteRecipient(program, node, context.basePower(), !visited.isEmpty());
+            } catch (SpellValidationException invalid) {
+                SpellTrace.note(context, invalid.getMessage());
+                break;
+            }
+            if (cost > 0) {
+                if (!ManaData.get(payer).consume(cost)) {
+                    SpellTrace.note(context, "CHAIN stopped before unpaid recipient (" + cost + " mana)");
+                    break;
+                }
+                ModNetwork.syncMana(payer);
+            }
+            visited.add(current.getUUID());
             Vec3 center = current.getBoundingBox().getCenter();
             if (previous != null) {
                 ModNetwork.visual(context.level(), SpellVisualPacket.Kind.CHAIN, previous, center, 0);
             }
             var branch = context.atRecipient(current, query, center);
-            SpellTrace.note(branch, "CHAIN " + visited.size() + " → " + current.getType());
+            SpellTrace.note(branch, "CHAIN " + visited.size() + " → " + current.getType() + " (" + cost + " mana)");
             SpellExecutor.execute(program, node.next(), branch);
             if (visited.size() >= count || context.caster() == null) break;
             previous = center;

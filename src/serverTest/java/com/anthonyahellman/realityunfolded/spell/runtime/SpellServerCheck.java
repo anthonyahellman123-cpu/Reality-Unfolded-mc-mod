@@ -126,8 +126,10 @@ public final class SpellServerCheck {
         second.setPos(start.add(6, 0, 3));
         require(level.addFreshEntity(second), "second target spawn");
         var chain = SpellParser.parse("ENTITY HOSTILE CHAIN(4) ORB TIMER(5)");
-        chainCast = base.castId();
-        SpellExecutor.begin(chain, base);
+        var paidChain = SpellCastService.cast(player, chain);
+        chainCast = paidChain.castId();
+        require(paidChain.manaCost() == 27, "chain must only buy two recipients");
+        RealityUnfolded.LOGGER.info("[RU SERVER TEST] CHAIN bought two of four requested recipients for 27 mana");
         require(DelayedSpellRuntime.continuationCount(level, chainCast) == 2, "chain must stop after two hostiles");
         var orbs = level.getEntitiesOfClass(SpellOrbEntity.class, target.getBoundingBox().inflate(9),
             orb -> chainCast.equals(orb.castId()));
@@ -265,7 +267,7 @@ public final class SpellServerCheck {
                 require(LinkRuntime.memberCount(level) == 2, "linked split siblings");
                 require(DelayedSpellRuntime.continuationCount(level, linkedCast) == 2, "both children scheduled");
                 double debit = before - ManaData.get(player).current();
-                require(cast.manaCost() == 32 && Math.abs(debit - 36) < 1.0e-6, "upkeep must be paid per child");
+                require(cast.manaCost() == 36 && Math.abs(debit - 36) < 1.0e-6, "upkeep must be paid per child");
             }
             if (ticks == 7) {
                 require(DelayedSpellRuntime.continuationCount(level, chainCast) == 0, "chain timers did not expire");

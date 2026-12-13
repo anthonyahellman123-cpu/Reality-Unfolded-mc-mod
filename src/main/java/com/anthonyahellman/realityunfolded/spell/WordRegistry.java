@@ -24,7 +24,7 @@ public final class WordRegistry {
         register(SpellWordId.RETRACE, new RetraceWord(), "Retrace", "↶", "MOTION",
             "Return along this form's own recorded path. New obstacles can interrupt the return.");
         register(SpellWordId.CHAIN, new ChainWord(), "Chain", "↝", "FLOW",
-            "Run the following words on distinct nearby matches. The first target counts.", CHAIN_TARGETS);
+            "Pay per distinct nearby match to run the next words. The first target counts.", CHAIN_TARGETS);
         register(SpellWordId.FLIGHT, new TravelWord(), "Flight", "↗", "MOTION",
             "Maintains travel speed in air and cancels existing gravity. Keeps vertical motion.");
         register(SpellWordId.BOUNCE, new TravelWord(), "Bounce", "↸", "MOTION",

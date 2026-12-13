@@ -78,8 +78,10 @@ public final class SpellCommands {
                     node.integerArgument(), node.powerMultiplier(), node.next())), false);
             }
             SpellManaCost.Plan plan = SpellManaCost.plan(program);
-            source.sendSuccess(() -> Component.literal("[RU] Initial mana quote: " + plan.initialMana()
-                + (plan.segmented() ? " (additional prepaid segments)" : " (fully prepaid)")), false);
+            int entry = SpellManaCost.entryPayment(program, plan);
+            source.sendSuccess(() -> Component.literal("[RU] Entry mana " + entry
+                + (program.hasChain() ? " + per recipient (up to " + plan.initialMana() + " this segment)" : "")
+                + (plan.segmented() ? " + later segments" : "")), false);
             return 1;
         } catch (SpellValidationException exception) {
             SpellDebug.validation(words, exception.getMessage());

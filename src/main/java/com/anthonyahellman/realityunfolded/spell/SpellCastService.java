@@ -20,9 +20,10 @@ public final class SpellCastService {
 
     public static CastResult cast(ServerPlayer player, SpellProgram program) throws SpellValidationException {
         SpellManaCost.Plan plan = SpellManaCost.plan(program);
-        int cost = plan.initialMana();
+        int cost = SpellManaCost.entryPayment(program, plan);
         program = program.withSegmentedPayment(plan.segmented());
         ManaData mana = ManaData.get(player);
+        double before = mana.current();
         if (!mana.consume(cost)) {
             throw new SpellValidationException("Insufficient mana: need " + cost + ", have " + mana.current());
         }
@@ -36,7 +37,8 @@ public final class SpellCastService {
             blockHit == null ? null : blockHit.getBlockPos(),
             blockHit == null ? null : blockHit.getDirection(), null, null, false, false, 1.0D, SpellExecutionContext.Focus.ORIGIN, false);
         SpellExecutor.begin(program, execution);
-        return new CastResult(castId, program.source(), cost, mana.current());
+        // Include payments dispatched synchronously with the cast, including initial upkeep.
+        return new CastResult(castId, program.source(), (int) Math.round(before - mana.current()), mana.current());
     }
 
     public record CastResult(UUID castId, String source, int manaCost, double manaRemaining) {}

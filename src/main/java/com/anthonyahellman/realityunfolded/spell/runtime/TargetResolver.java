@@ -31,7 +31,8 @@ public final class TargetResolver {
         AABB area = new AABB(context.position(), context.position()).inflate(QUERY_RADIUS);
         return context.level().getEntitiesOfClass(LivingEntity.class, area, entity -> matches(context, query, entity))
             .stream()
-            .sorted(Comparator.comparingDouble(entity -> entity.distanceToSqr(context.position())))
+            .sorted(Comparator.comparingDouble((LivingEntity entity) -> entity.distanceToSqr(context.position()))
+                .thenComparing(Entity::getUUID))
             .limit(MAX_CANDIDATES)
             .toList();
     }
@@ -40,7 +41,8 @@ public final class TargetResolver {
     public static LivingEntity nearest(SpellExecutionContext context, EntityQuery query) {
         AABB area = new AABB(context.position(), context.position()).inflate(QUERY_RADIUS);
         return context.level().getEntitiesOfClass(LivingEntity.class, area, entity -> matches(context, query, entity))
-            .stream().min(Comparator.comparingDouble(entity -> entity.distanceToSqr(context.position())))
+            .stream().min(Comparator.comparingDouble((LivingEntity entity) -> entity.distanceToSqr(context.position()))
+                .thenComparing(Entity::getUUID))
             .orElse(null);
     }
 
@@ -64,7 +66,7 @@ public final class TargetResolver {
         return !first.isEmpty();
     }
 
-    private static boolean matches(SpellExecutionContext context, EntityQuery query, LivingEntity entity) {
+    public static boolean matches(SpellExecutionContext context, EntityQuery query, LivingEntity entity) {
         if (!context.permits(entity) || !entity.isAlive() || entity.isSpectator()) return false;
         if (!query.includeCaster() && entity.getUUID().equals(context.casterId())) return false;
         if (query.kind() == EntityQuery.Kind.PLAYER && !(entity instanceof Player)) return false;

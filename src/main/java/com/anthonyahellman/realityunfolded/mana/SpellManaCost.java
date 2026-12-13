@@ -47,19 +47,37 @@ public final class SpellManaCost {
         }
     }
 
+    /** The plan still validates and quotes the largest graph. A CHAIN buys each suffix on demand. */
+    public static int entryPayment(SpellProgram program, Plan plan) throws SpellValidationException {
+        if (!program.hasChain()) return plan.initialMana();
+        return Math.max(1, quoteRoots(program, java.util.List.of(program.rootNode()), plan.segmented(), true));
+    }
+
+    public static int quoteRecipient(SpellProgram program, SpellNode node, double power, boolean hop)
+        throws SpellValidationException {
+        if (node.word() != SpellWordId.CHAIN) throw new SpellValidationException("Expected CHAIN");
+        try {
+            int cost = quoteRoots(program, node.next(), program.segmentedPayment(), true);
+            return scaledCost(cost + (hop ? 1.0 : 0.0), power);
+        } catch (CycleDetected invalid) {
+            throw new SpellValidationException("Unbounded chain cannot be prepaid");
+        }
+    }
+
+    private static int scaledCost(double base, double power) throws SpellValidationException {
+        if (!Double.isFinite(power) || power <= 0) throw new SpellValidationException("Invalid continuation power");
+        double scaled = Math.ceil(base * Math.pow(Math.max(1, power), 2));
+        if (!Double.isFinite(scaled) || scaled > Integer.MAX_VALUE) {
+            throw new SpellValidationException("Continuation mana quote exceeds supported range");
+        }
+        return (int) scaled;
+    }
+
     /** Called exactly once when a segmented cast schedules a new continuation. */
     public static int quoteContinuation(SpellProgram program, java.util.List<Integer> roots, double inheritedPower)
         throws SpellValidationException {
         try {
-            int base = quoteRoots(program, roots, true);
-            if (!Double.isFinite(inheritedPower) || inheritedPower <= 0) {
-                throw new SpellValidationException("Invalid continuation power");
-            }
-            double scaled = Math.ceil(base * Math.pow(Math.max(1, inheritedPower), 2));
-            if (!Double.isFinite(scaled) || scaled > Integer.MAX_VALUE) {
-                throw new SpellValidationException("Continuation mana quote exceeds supported range");
-            }
-            return (int) scaled;
+            return scaledCost(quoteRoots(program, roots, true, true), inheritedPower);
         } catch (CycleDetected invalid) {
             throw new SpellValidationException("Unbounded continuation cannot be prepaid");
         }
@@ -67,6 +85,11 @@ public final class SpellManaCost {
 
     private static int quoteRoots(SpellProgram program, java.util.List<Integer> roots, boolean stopAtTimedWord)
         throws SpellValidationException {
+        return quoteRoots(program, roots, stopAtTimedWord, false);
+    }
+
+    private static int quoteRoots(SpellProgram program, java.util.List<Integer> roots, boolean stopAtTimedWord,
+                                  boolean deferRecipients) throws SpellValidationException {
         Map<Integer, Integer> totals = new HashMap<>();
         Set<Integer> active = new HashSet<>();
         ArrayDeque<Visit> pending = new ArrayDeque<>();
@@ -114,8 +137,11 @@ public final class SpellManaCost {
                 if (targets < WordRegistry.CHAIN_TARGETS.minimum() || targets > WordRegistry.CHAIN_TARGETS.maximum()) {
                     throw new SpellValidationException("Invalid chain size for mana quote");
                 }
-                own += targets - 1;
-                downstream *= targets;
+                if (deferRecipients) downstream = 0;
+                else {
+                    own += targets - 1;
+                    downstream *= targets;
+                }
             }
             if (node.word() == SpellWordId.SPLIT) {
                 int copies = node.integerArgument();
