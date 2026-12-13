@@ -119,6 +119,9 @@ public final class SpellCommands {
 
     private static int examples(CommandSourceStack source) {
         source.sendSuccess(() -> Component.literal("[RU] /ru cast BOLT"), false);
+        source.sendSuccess(() -> Component.literal("[RU] /ru cast OTHER BOLT FLIGHT SPLIT(3) IMPACT CONVERGE"), false);
+        source.sendSuccess(() -> Component.literal("[RU] /ru cast OTHER BOLT FLIGHT VELOCITY(5) SPLIT(3) LINK IMPACT CONVERGE ORB"), false);
+        source.sendSuccess(() -> Component.literal("[RU] /ru cast OTHER BOLT FLIGHT SPLIT(3) IMPACT POSITION CONVERGE"), false);
         source.sendSuccess(() -> Component.literal("[RU] /ru cast BOLT IMPACT IGNITE"), false);
         source.sendSuccess(() -> Component.literal("[RU] /ru cast BOLT IMPACT EXPLOSION AMPLIFY"), false);
         source.sendSuccess(() -> Component.literal("[RU] /ru cast ORB RISE TIMER(40) SINK TIMER(60)"), false);
