@@ -2,6 +2,9 @@ package com.anthonyahellman.realityunfolded.spell.runtime;
 
 import com.anthonyahellman.realityunfolded.RealityUnfolded;
 import com.anthonyahellman.realityunfolded.entity.*;
+import com.anthonyahellman.realityunfolded.grimoire.GrimoireData;
+import com.anthonyahellman.realityunfolded.grimoire.GrimoireSpellService;
+import com.anthonyahellman.realityunfolded.spell.programmer.SpellGraphCodec;
 import com.anthonyahellman.realityunfolded.mana.ManaData;
 import com.anthonyahellman.realityunfolded.spell.*;
 import com.mojang.authlib.GameProfile;
@@ -34,7 +37,9 @@ import java.util.UUID;
 public final class SpellServerCheck {
     private static ServerLevel level;
     private static ServerPlayer player;
-    private static EmbeddedChannel channel;
+    private static EmbeddedChannel channel, peerChannel;
+    private static ServerPlayer peer;
+    private static UUID sharedCast, limitedCast;
     private static BlockPos wall, veto;
     private static int vetoCount;
     private static Vec3 start;
@@ -255,6 +260,46 @@ public final class SpellServerCheck {
         return orb;
     }
 
+    private static void secondPlayerChecks() throws Exception {
+        var server = level.getServer();
+        peer = new ServerPlayer(server, level, new GameProfile(UUID.randomUUID(), "RU_Peer"));
+        var connection = new Connection(PacketFlow.SERVERBOUND);
+        peerChannel = new EmbeddedChannel(connection);
+        server.getPlayerList().placeNewPlayer(connection, peer);
+        peer.teleportTo(player.getX() + 3, player.getY(), player.getZ());
+        peer.setNoGravity(true);
+        var ownerTrace = SpellTrace.latest(player.getUUID());
+        var ownerMana = ManaData.get(player).current();
+        var ownerBook = GrimoireData.get(player);
+        var saved = ownerBook.slot(3);
+        var selected = ownerBook.selectedSlot();
+        var program = SpellParser.parse("PLAYER OTHER CHAIN(3) ORB VELOCITY(0) TIMER(2)");
+        var wire = SpellGraphCodec.encode(SpellGraphCodec.fromProgram(program));
+        require(GrimoireSpellService.saveGraph(GrimoireData.get(peer), 3, "Guests", wire, true).success(),
+            "second player could not save graph");
+        var mana = ManaData.get(peer);
+        double before = mana.current();
+        require(GrimoireSpellService.castSelected(peer).success(), "second player could not cast graph");
+        require(before - mana.current() == 18, "charged for missing players");
+        var recipients = level.getEntitiesOfClass(SpellOrbEntity.class, player.getBoundingBox().inflate(8),
+            orb -> orb.context(SpellPhase.MANIFESTATION).casterId().equals(peer.getUUID()));
+        require(recipients.size() == 1 && recipients.get(0).position().equals(player.getBoundingBox().getCenter()),
+            "PLAYER OTHER must pick just the other player");
+        sharedCast = recipients.get(0).castId();
+
+        require(mana.consume(mana.current() - 14), "set limited budget");
+        var limited = SpellCastService.cast(peer, "PLAYER CHAIN(2) ORB TIMER(2)");
+        limitedCast = limited.castId();
+        require(limited.manaCost() == 14 && mana.current() == 0, "limited chain payment");
+        require(DelayedSpellRuntime.continuationCount(level, limitedCast) == 1, "unpaid branch scheduled");
+        require(SpellTrace.latest(peer.getUUID()).stream().anyMatch(s -> s.contains("before unpaid recipient")),
+            "missing insufficient mana trace");
+        require(ownerBook.selectedSlot() == selected && ownerBook.slot(3).equals(saved)
+            && SpellTrace.latest(player.getUUID()).equals(ownerTrace) && ManaData.get(player).current() == ownerMana,
+            "player state leaked across casts");
+        RealityUnfolded.LOGGER.info("[RU SERVER TEST] Two players, saved graph, trace isolation and unpaid hop passed");
+    }
+
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void tick(TickEvent.LevelTickEvent event) {
         if (level == null || event.level != level || event.phase != TickEvent.Phase.END) return;
@@ -331,6 +376,7 @@ public final class SpellServerCheck {
                 long expiries = SpellTrace.latest(player.getUUID()).stream()
                     .filter(line -> line.endsWith("TIMER expired")).count();
                 require(expiries == 2, "trace lost a sibling expiry");
+                secondPlayerChecks();
                 checkedResume = true;
             }
             if (ticks >= 11) {
@@ -346,6 +392,10 @@ public final class SpellServerCheck {
                     level.setBlockAndUpdate(wall.offset(0, y, z), Blocks.AIR.defaultBlockState());
                 }
                 level.setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
+                require(DelayedSpellRuntime.continuationCount(level, sharedCast) == 0
+                    && DelayedSpellRuntime.continuationCount(level, limitedCast) == 0, "peer queue cleanup");
+                server.getPlayerList().remove(peer);
+                peerChannel.finishAndReleaseAll();
                 server.getPlayerList().remove(player);
                 channel.finishAndReleaseAll();
                 level = null;
