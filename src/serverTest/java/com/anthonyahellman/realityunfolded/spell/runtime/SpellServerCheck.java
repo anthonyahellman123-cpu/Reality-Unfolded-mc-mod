@@ -39,10 +39,10 @@ public final class SpellServerCheck {
     private static int vetoCount;
     private static Vec3 start;
     private static SpellOrbEntity moving, held;
-    private static SpellBoltEntity bolt;
+    private static SpellBoltEntity bolt, impactTimer;
     private static long began;
     private static UUID linkedCast;
-    private static boolean checkedRebound, checkedResume;
+    private static boolean checkedRebound, checkedImpact, checkedResume;
 
     private SpellServerCheck() {}
 
@@ -169,6 +169,11 @@ public final class SpellServerCheck {
             null, start, new Vec3(1, 0, 0), 1);
         require(level.addFreshEntity(bolt), "bolt spawn");
         SpellExecutor.begin(program, bolt.context(SpellPhase.MANIFESTATION));
+        var afterHit = SpellParser.parse("IMPACT TIMER(4) ORE IF ORB TIMER(2)");
+        impactTimer = SpellBoltEntity.create(level, afterHit, player.getUUID(), UUID.randomUUID(),
+            null, start.add(4, 0, 0), new Vec3(-1, 0, 0), 1);
+        require(level.addFreshEntity(impactTimer), "impact timer spawn");
+        SpellExecutor.begin(afterHit, impactTimer.context(SpellPhase.MANIFESTATION));
         var impulse = orb(SpellParser.parse("SELF BLAST DAMPEN"), 6);
         require(Math.abs(impulse.getDeltaMovement().length() - .2675) < 1.0e-6, "dampened impulse");
         impulse.discard();
@@ -194,6 +199,9 @@ public final class SpellServerCheck {
                 require(LinkRuntime.memberCount(level) == 1, "impact continuation");
                 bolt.discard();
                 require(LinkRuntime.memberCount(level) == 0, "link cleanup");
+                require(impactTimer.impactSpent() && !impactTimer.isRemoved(), "timed contact lost");
+                require(impactTimer.getDeltaMovement().lengthSqr() == 0
+                    && Math.abs(impactTimer.getX() - wall.getX() - 1) < .001, "timed contact drifted");
                 checkedRebound = true;
                 double before = ManaData.get(player).current();
                 var cast = SpellCastService.cast(player, "ORB SPLIT LINK SUSTAIN TIMER(6)");
@@ -202,6 +210,12 @@ public final class SpellServerCheck {
                 require(DelayedSpellRuntime.continuationCount(level, linkedCast) == 2, "both children scheduled");
                 double debit = before - ManaData.get(player).current();
                 require(cast.manaCost() == 32 && Math.abs(debit - 36) < 1.0e-6, "upkeep must be paid per child");
+            }
+            if (ticks == 7) {
+                require(impactTimer.isRemoved(), "spent bolt survived its impact timer");
+                require(DelayedSpellRuntime.continuationCount(level, impactTimer.castId()) == 1,
+                    "timed ore check did not create exactly one orb");
+                checkedImpact = true;
             }
             if (ticks == 9) {
                 require(moving.getDeltaMovement().y < 0, "timed sink");
@@ -215,7 +229,9 @@ public final class SpellServerCheck {
                 checkedResume = true;
             }
             if (ticks >= 11) {
-                require(checkedRebound && checkedResume, "missed an earlier test phase");
+                require(checkedRebound && checkedImpact && checkedResume, "missed an earlier test phase");
+                require(DelayedSpellRuntime.continuationCount(level, impactTimer.castId()) == 0,
+                    "impact child did not expire");
                 require(moving.isRemoved() && held.isRemoved(), "terminal timer expiry");
                 require(DelayedSpellRuntime.continuationCount(level, moving.castId()) == 0, "queue cleanup");
                 var server = level.getServer();
