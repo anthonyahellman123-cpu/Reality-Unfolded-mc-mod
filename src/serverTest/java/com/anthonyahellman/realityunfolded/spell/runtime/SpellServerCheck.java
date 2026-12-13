@@ -40,6 +40,7 @@ public final class SpellServerCheck {
     private static EmbeddedChannel channel, peerChannel;
     private static ServerPlayer peer;
     private static UUID sharedCast, limitedCast;
+    private static ImpactVolleyServerCheck direct, linked;
     private static BlockPos wall, veto, returnBlock;
     private static int vetoCount;
     private static Vec3 start;
@@ -394,13 +395,12 @@ public final class SpellServerCheck {
                 secondPlayerChecks();
                 checkedResume = true;
             }
-            if (ticks >= 11) {
+            if (ticks == 11) {
                 require(checkedRebound && checkedImpact && checkedResume, "missed an earlier test phase");
                 require(DelayedSpellRuntime.continuationCount(level, impactTimer.castId()) == 0,
                     "impact child did not expire");
                 require(reverse.isRemoved() && moving.isRemoved() && held.isRemoved(), "terminal timer expiry");
                 require(DelayedSpellRuntime.continuationCount(level, moving.castId()) == 0, "queue cleanup");
-                var server = level.getServer();
                 require(around.isRemoved(), "navigator survived its timer");
                 level.setBlockAndUpdate(wall.above(3), Blocks.AIR.defaultBlockState());
                 for (int y = 5; y <= 7; y++) for (int z = -1; z <= 1; z++) {
@@ -409,6 +409,18 @@ public final class SpellServerCheck {
                 level.setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
                 require(DelayedSpellRuntime.continuationCount(level, sharedCast) == 0
                     && DelayedSpellRuntime.continuationCount(level, limitedCast) == 0, "peer queue cleanup");
+                linked = new ImpactVolleyServerCheck(level, player, start.add(-3, 3, -4), true);
+                direct = new ImpactVolleyServerCheck(level, peer, start.add(4, 3, -4), false);
+            }
+            if (ticks > 11) {
+                linked.tick();
+                direct.tick();
+            }
+            if (ticks >= 38) {
+                linked.finish();
+                direct.finish();
+                require(LinkRuntime.memberCount(level) == 0, "impact volley left links");
+                var server = level.getServer();
                 server.getPlayerList().remove(peer);
                 peerChannel.finishAndReleaseAll();
                 server.getPlayerList().remove(player);
