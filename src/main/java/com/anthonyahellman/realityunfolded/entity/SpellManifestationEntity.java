@@ -327,7 +327,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     public final SpellExecutionContext context(SpellPhase phase) {
         return new SpellExecutionContext((ServerLevel) level(), casterId, castId, manifestationId,
             parentManifestationId, phase, position(), this, null, null, null,
-            null, null, false, false, basePower);
+            null, null, false, false, basePower, SpellExecutionContext.Focus.ORIGIN);
     }
 
     public final UUID manifestationId() { return manifestationId; }

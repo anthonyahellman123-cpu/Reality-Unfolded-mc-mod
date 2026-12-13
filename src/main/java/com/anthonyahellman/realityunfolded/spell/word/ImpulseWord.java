@@ -47,7 +47,7 @@ public final class ImpulseWord implements SpellWord {
     }
 
     private static Vec3 center(SpellExecutionContext context) {
-        if (context.phase() == SpellPhase.IMPACT) return context.position();
+        if (context.focus() == SpellExecutionContext.Focus.POINT || context.phase() == SpellPhase.IMPACT) return context.position();
         if (context.entityTarget() != null) return context.entityTarget().getBoundingBox().getCenter();
         if (context.blockTarget() != null && context.manifestation() == null) return Vec3.atCenterOf(context.blockTarget());
         return context.manifestation() == null ? context.position() : context.manifestation().position();

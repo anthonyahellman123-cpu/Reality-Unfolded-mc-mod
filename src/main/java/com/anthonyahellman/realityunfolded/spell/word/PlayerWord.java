@@ -8,8 +8,7 @@ public final class PlayerWord implements SpellWord {
         EntityQuery query = EntityQuery.players();
         Boolean result = context.sensing() ? TargetResolver.any(context, query) : null;
         SpellExecutionContext refined = context.withEntityTarget(null).withQuery(query, result);
-        SpellDebug.context(refined, "PLAYER query excludes caster; candidates="
-            + TargetResolver.candidates(refined, query).size());
+        SpellDebug.context(refined, "PLAYER query, sensed=" + result);
         return WordOutcome.continueWith(refined);
     }
 }

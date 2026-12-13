@@ -28,8 +28,29 @@ public record SpellExecutionContext(
     @Nullable Boolean condition,
     boolean sensing,
     boolean releaseAvailable,
-    double basePower
+    double basePower,
+    Focus focus
 ) {
+    /** Separate the cast's implicit aim from a deliberate selection or a fixed point. */
+    public enum Focus { ORIGIN, TARGET, POINT }
+
+    public SpellExecutionContext atPosition(Vec3 point) {
+        return copy(branchId, parentBranchId, phase, point, manifestation, null, null, null,
+            null, condition, sensing, releaseAvailable, Focus.POINT);
+    }
+
+    /** Failed selections must never silently fall back to a different location. */
+    @Nullable
+    public Vec3 spatialPoint() {
+        if (entityTarget != null) {
+            return entityTarget.isAlive() && entityTarget.level() == level
+                ? entityTarget.getBoundingBox().getCenter() : null;
+        }
+        if (focus == Focus.POINT || (focus == Focus.ORIGIN && manifestation != null)) return position;
+        if (blockTarget != null) return Vec3.atCenterOf(blockTarget);
+        return focus == Focus.TARGET ? null : position;
+    }
+
     @Nullable
     public ServerPlayer caster() {
         ServerPlayer player = level.getServer().getPlayerList().getPlayer(casterId);
@@ -43,48 +64,48 @@ public record SpellExecutionContext(
     public SpellExecutionContext withManifestation(SpellManifestationEntity value) {
         return copy(value.manifestationId(), value.parentManifestationId(), SpellPhase.MANIFESTATION,
             value.position(), value, entityTarget, blockTarget, blockFace, entityQuery, condition,
-            sensing, releaseAvailable);
+            sensing, releaseAvailable, focus == Focus.POINT ? Focus.ORIGIN : focus);
     }
 
     public SpellExecutionContext withEntityTarget(@Nullable Entity target) {
         return copy(branchId, parentBranchId, phase, position, manifestation, target,
-            null, null, entityQuery, target != null, sensing, releaseAvailable);
+            null, null, entityQuery, target != null, sensing, releaseAvailable, Focus.TARGET);
     }
 
     public SpellExecutionContext withBlockTarget(@Nullable BlockPos block, @Nullable Direction face) {
         return copy(branchId, parentBranchId, phase, position, manifestation, null,
-            block, face, entityQuery, block != null, sensing, releaseAvailable);
+            block, face, entityQuery, block != null, sensing, releaseAvailable, Focus.TARGET);
     }
 
     public SpellExecutionContext withQuery(@Nullable EntityQuery query, @Nullable Boolean result) {
         return copy(branchId, parentBranchId, phase, position, manifestation, entityTarget,
-            blockTarget, blockFace, query, result, sensing, releaseAvailable);
+            blockTarget, blockFace, query, result, sensing, releaseAvailable, focus);
     }
 
     public SpellExecutionContext withCondition(@Nullable Boolean result) {
         return copy(branchId, parentBranchId, phase, position, manifestation, entityTarget,
-            blockTarget, blockFace, entityQuery, result, sensing, releaseAvailable);
+            blockTarget, blockFace, entityQuery, result, sensing, releaseAvailable, focus);
     }
 
     public SpellExecutionContext beginSensing() {
         return copy(branchId, parentBranchId, phase, position, manifestation, entityTarget,
-            blockTarget, blockFace, entityQuery, null, true, releaseAvailable);
+            blockTarget, blockFace, entityQuery, null, true, releaseAvailable, focus);
     }
 
     public SpellExecutionContext delayed() {
         return copy(branchId, parentBranchId, SpellPhase.DELAYED, position, manifestation, entityTarget,
-            blockTarget, blockFace, entityQuery, condition, sensing, true);
+            blockTarget, blockFace, entityQuery, condition, sensing, true, focus);
     }
 
     public SpellExecutionContext consumeRelease() {
         return copy(branchId, parentBranchId, phase, position, manifestation, entityTarget,
-            blockTarget, blockFace, entityQuery, condition, sensing, false);
+            blockTarget, blockFace, entityQuery, condition, sensing, false, focus);
     }
 
     public SpellExecutionContext atImpact(Vec3 impactPosition, @Nullable Entity target,
                                           @Nullable BlockPos block, @Nullable Direction face) {
         return copy(branchId, parentBranchId, SpellPhase.IMPACT, impactPosition, manifestation,
-            target, block, face, entityQuery, condition, sensing, releaseAvailable);
+            target, block, face, null, condition, sensing, releaseAvailable, Focus.TARGET);
     }
 
     private SpellExecutionContext copy(UUID nextBranchId, @Nullable UUID nextParentBranchId,
@@ -93,9 +114,9 @@ public record SpellExecutionContext(
                                        @Nullable Entity nextEntityTarget, @Nullable BlockPos nextBlockTarget,
                                        @Nullable Direction nextBlockFace, @Nullable EntityQuery nextQuery,
                                        @Nullable Boolean nextCondition, boolean nextSensing,
-                                       boolean nextReleaseAvailable) {
+                                       boolean nextReleaseAvailable, Focus nextFocus) {
         return new SpellExecutionContext(level, casterId, castId, nextBranchId, nextParentBranchId,
             nextPhase, nextPosition, nextManifestation, nextEntityTarget, nextBlockTarget, nextBlockFace,
-            nextQuery, nextCondition, nextSensing, nextReleaseAvailable, basePower);
+            nextQuery, nextCondition, nextSensing, nextReleaseAvailable, basePower, nextFocus);
     }
 }

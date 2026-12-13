@@ -35,7 +35,12 @@ public enum SpellWordId {
     VACUUM(true),
     REDIRECT(false),
     RISE(false),
-    SINK(false);
+    SINK(false),
+    POSITION(false),
+    AIR(false),
+    LAND(false),
+    ORE(false),
+    DETECT(false);
 
     private final boolean acceptsPower;
 

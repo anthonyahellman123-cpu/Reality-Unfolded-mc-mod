@@ -8,6 +8,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.level.entity.EntityTypeTest;
+import java.util.ArrayList;
 import net.minecraftforge.common.ForgeMod;
 
 import javax.annotation.Nullable;
@@ -31,12 +33,18 @@ public final class TargetResolver {
 
     @Nullable
     public static LivingEntity nearest(SpellExecutionContext context, EntityQuery query) {
-        List<LivingEntity> candidates = candidates(context, query);
-        return candidates.isEmpty() ? null : candidates.get(0);
+        AABB area = new AABB(context.position(), context.position()).inflate(QUERY_RADIUS);
+        return context.level().getEntitiesOfClass(LivingEntity.class, area, entity -> matches(context, query, entity))
+            .stream().min(Comparator.comparingDouble(entity -> entity.distanceToSqr(context.position())))
+            .orElse(null);
     }
 
     public static boolean any(SpellExecutionContext context, EntityQuery query) {
-        return !candidates(context, query).isEmpty();
+        AABB area = new AABB(context.position(), context.position()).inflate(QUERY_RADIUS);
+        List<LivingEntity> first = new ArrayList<>(1);
+        context.level().getEntities(EntityTypeTest.forClass(LivingEntity.class), area,
+            entity -> matches(context, query, entity), first, 1);
+        return !first.isEmpty();
     }
 
     private static boolean matches(SpellExecutionContext context, EntityQuery query, LivingEntity entity) {

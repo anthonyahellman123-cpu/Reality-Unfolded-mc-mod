@@ -8,7 +8,7 @@ public final class EntityWord implements SpellWord {
         EntityQuery query = EntityQuery.entities();
         Boolean result = context.sensing() ? TargetResolver.any(context, query) : null;
         SpellExecutionContext refined = context.withEntityTarget(null).withQuery(query, result);
-        SpellDebug.context(refined, "ENTITY query candidates=" + TargetResolver.candidates(refined, query).size());
+        SpellDebug.context(refined, "ENTITY query, sensed=" + result);
         return WordOutcome.continueWith(refined);
     }
 }

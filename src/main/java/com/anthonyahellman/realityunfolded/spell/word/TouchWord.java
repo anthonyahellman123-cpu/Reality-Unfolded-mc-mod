@@ -35,6 +35,7 @@ public final class TouchWord implements SpellWord {
         } else {
             resolved = context.withBlockTarget(null, null);
         }
+        resolved = resolved.withQuery(null, resolved.condition());
         SpellDebug.target(resolved, resolved.entityTarget());
         return WordOutcome.continueWith(resolved);
     }

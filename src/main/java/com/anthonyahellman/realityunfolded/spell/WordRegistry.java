@@ -14,6 +14,16 @@ public final class WordRegistry {
         new EnumMap<>(SpellWordId.class);
 
     static {
+        register(SpellWordId.POSITION, new PositionWord(), "Position", "⌖", "CONTEXT",
+            "Captures a fixed point from a subject, block, impact or current origin.");
+        register(SpellWordId.AIR, new SpaceWord(), "Air", "◌", "LOGIC",
+            "Tests for open, fluid-free space at the selected location.");
+        register(SpellWordId.LAND, new SpaceWord(), "Land", "▴", "LOGIC",
+            "Tests the selected surface for a solid supporting face.");
+        register(SpellWordId.ORE, new SpaceWord(), "Ore", "◈", "LOGIC",
+            "Tests the selected block against the Forge ores tag.");
+        register(SpellWordId.DETECT, new DetectWord(), "Detect", "◉", "LOGIC",
+            "Checks the current query or subject and keeps it available for later words.");
         register(SpellWordId.RISE, new VerticalTravelWord(), "Rise", "⇡", "MOTION",
             "Gradually moves the current manifestation upward through open space or fluid.");
         register(SpellWordId.SINK, new VerticalTravelWord(), "Sink", "⇣", "MOTION",
