@@ -14,8 +14,11 @@ import net.minecraftforge.common.Tags;
 
 /** Read one loaded cell and leave the subject intact for either IF branch. */
 public final class SpaceWord implements SpellWord {
-    private static final TagKey<Block> ROCK = TagKey.create(Registries.BLOCK,
-        new ResourceLocation(RealityUnfolded.MOD_ID, "rock"));
+    // The parser and graph editor can load word metadata outside a bootstrapped game.
+    private static final class TerrainTags {
+        private static final TagKey<Block> ROCK = TagKey.create(Registries.BLOCK,
+            new ResourceLocation(RealityUnfolded.MOD_ID, "rock"));
+    }
 
     @Override public WordOutcome execute(SpellProgram program, SpellNode node, SpellExecutionContext context) {
         Vec3 point = context.spatialPoint();
@@ -36,7 +39,7 @@ public final class SpaceWord implements SpellWord {
         return switch (word) {
             case AIR -> state.getFluidState().isEmpty() && state.getCollisionShape(context.level(), pos).isEmpty();
             case LAND -> state.isFaceSturdy(context.level(), pos, face);
-            case ROCK -> state.is(ROCK) && !state.is(Tags.Blocks.ORES);
+            case ROCK -> state.is(TerrainTags.ROCK) && !state.is(Tags.Blocks.ORES);
             case ORE -> state.is(Tags.Blocks.ORES);
             default -> throw new IllegalArgumentException("Unknown spatial word " + word);
         };
