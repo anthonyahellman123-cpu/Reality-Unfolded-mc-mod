@@ -25,6 +25,14 @@ jobs:
         run: ./gradlew test build --stacktrace
       - name: Dedicated-server startup and spell checks
         run: |
+          for artifact in build/libs/*.jar; do
+            echo "Checking $artifact"
+            jar tf "$artifact" > jar-contents.txt
+            if grep -q '/SpellServerCheck' jar-contents.txt; then
+              echo 'Server test fixture found in the playable jar'
+              exit 1
+            fi
+          done
           mkdir -p build/ru-server-test
           echo 'eula=true' > build/ru-server-test/eula.txt
           set +e

@@ -11,3 +11,7 @@ An impact that schedules a paid DELAY now keeps the spent manifestation until th
 A manifestation stays suspended while any of its delayed siblings remain queued. A due callback is removed just before execution, so earlier callbacks can still cancel siblings in the same batch. Each level dispatches up to 32 due callbacks per tick in queue order. Under load, the remainder wait for another tick and the prepaid suspension stays in effect without a second charge. All roots of one callback share the existing synchronous execution budget. These dispatch limits are provisional server-work controls.
 
 Delayed targets must still resolve to the same live entity in the execution level. BOLT and ORB stop their branch if Forge rejects the spawn. A spent impact manifestation is removed after its final continuation unless that continuation schedules another delay. Restart persistence remains open.
+
+## Timed motion update, 2026-12-13
+
+See [the void motion playtest](void-motion-playtest.md) for current semantics. The shared scheduler now distinguishes holds from moving timers. Both preserve active lifetime, and only a hold freezes movement. A queued spent impact remains at its contact point. Rebound contacts on live bolts consume armed continuations once and can continue traveling. The old server particle line loop has been replaced by client-side interpolated LINK geometry and a 32-step dust fallback.
