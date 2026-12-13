@@ -2,7 +2,10 @@ package com.anthonyahellman.realityunfolded.spell.runtime;
 
 import com.anthonyahellman.realityunfolded.RealityUnfolded;
 import com.anthonyahellman.realityunfolded.entity.SpellManifestationEntity;
+import com.anthonyahellman.realityunfolded.spell.SpellExecutionContext;
 import com.anthonyahellman.realityunfolded.spell.SpellPhase;
+import com.anthonyahellman.realityunfolded.spell.WordOutcome;
+import net.minecraft.world.entity.LivingEntity;
 import com.anthonyahellman.realityunfolded.spell.SpellTrace;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
@@ -24,6 +27,34 @@ public final class ConvergenceRuntime {
     private static final int LEVEL_LIMIT = 256;
 
     private ConvergenceRuntime() {}
+
+    /** A spent source can signal its surviving peers, including a single remaining sibling. */
+    public static WordOutcome onImpact(SpellExecutionContext context) {
+        var source = context.manifestation();
+        if (source == null || source.isRemoved()) return WordOutcome.terminate(context);
+        boolean fixed = context.focus() == SpellExecutionContext.Focus.POINT;
+        UUID target = null;
+        if (!fixed) {
+            if (!(context.entityTarget() instanceof LivingEntity living) || !living.isAlive()
+                || living.isSpectator() || !context.permits(living) || living.level() != context.level()) {
+                SpellTrace.note(context, "CONVERGE skipped non-living impact. Use POSITION for a fixed point.");
+                return WordOutcome.terminate(context);
+            }
+            target = living.getUUID();
+        }
+        Vec3 goal = context.spatialPoint();
+        if (goal == null || !Double.isFinite(goal.lengthSqr())) return WordOutcome.terminate(context);
+        int count = 0;
+        for (UUID id : source.claimImpactPeers()) {
+            if (context.level().getEntity(id) instanceof SpellManifestationEntity other
+                && other != source && context.castId().equals(other.castId())
+                && other.beginImpactGuidance(target, goal)) count++;
+        }
+        if (count > 0) SpellTrace.note(context, "CONVERGE redirected " + count
+            + (fixed ? " to point " + goal : " to target " + target));
+        // Never replay another bolt's IMPACT. Only the contacting bolt executes its own suffix.
+        return WordOutcome.continueWith(context);
+    }
 
     public static boolean join(ServerLevel level, SpellManifestationEntity form, int node, @Nullable Vec3 goal) {
         if (form.level() != level || form.isRemoved() || form.impactSpent()) return false;

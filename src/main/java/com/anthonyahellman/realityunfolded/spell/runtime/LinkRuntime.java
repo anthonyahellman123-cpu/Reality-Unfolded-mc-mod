@@ -18,44 +18,45 @@ import java.util.WeakHashMap;
 
 @Mod.EventBusSubscriber(modid = RealityUnfolded.MOD_ID)
 public final class LinkRuntime {
-    private static final Map<ServerLevel, Map<LinkKey, LinkedHashSet<UUID>>> LINKS = new WeakHashMap<>();
+    private static final Map<ServerLevel, Map<LinkKey, LinkGroup>> LINKS = new WeakHashMap<>();
 
     private LinkRuntime() {}
 
     public static synchronized void register(ServerLevel level, UUID castId, int nodeId,
                                              SpellManifestationEntity manifestation) {
         LinkKey key = new LinkKey(castId, nodeId);
-        LinkedHashSet<UUID> members = LINKS.computeIfAbsent(level, ignored -> new java.util.HashMap<>())
-            .computeIfAbsent(key, ignored -> new LinkedHashSet<>());
-        if (members.add(manifestation.getUUID())) {
+        LinkGroup group = LINKS.computeIfAbsent(level, ignored -> new java.util.HashMap<>())
+            .computeIfAbsent(key, ignored -> new LinkGroup());
+        manifestation.joinVolley(group.volley);
+        if (group.members.add(manifestation.getUUID())) {
             RealityUnfolded.LOGGER.info("[RU SPELL] LINK_CREATION cast={} node={} member={} memberCount={}",
-                castId, nodeId, manifestation.manifestationId(), members.size());
+                castId, nodeId, manifestation.manifestationId(), group.members.size());
         }
     }
 
     public static synchronized void unregister(ServerLevel level, SpellManifestationEntity manifestation) {
-        Map<LinkKey, LinkedHashSet<UUID>> levelLinks = LINKS.get(level);
+        Map<LinkKey, LinkGroup> levelLinks = LINKS.get(level);
         if (levelLinks == null) return;
-        Iterator<Map.Entry<LinkKey, LinkedHashSet<UUID>>> iterator = levelLinks.entrySet().iterator();
+        Iterator<Map.Entry<LinkKey, LinkGroup>> iterator = levelLinks.entrySet().iterator();
         while (iterator.hasNext()) {
-            Map.Entry<LinkKey, LinkedHashSet<UUID>> entry = iterator.next();
-            if (entry.getValue().remove(manifestation.getUUID())) {
+            Map.Entry<LinkKey, LinkGroup> entry = iterator.next();
+            if (entry.getValue().members.remove(manifestation.getUUID())) {
                 RealityUnfolded.LOGGER.info("[RU SPELL] LINK_REMOVAL cast={} node={} member={} remaining={}",
-                    entry.getKey().castId(), entry.getKey().nodeId(), manifestation.manifestationId(), entry.getValue().size());
+                    entry.getKey().castId(), entry.getKey().nodeId(), manifestation.manifestationId(), entry.getValue().members.size());
             }
-            if (entry.getValue().isEmpty()) iterator.remove();
+            if (entry.getValue().members.isEmpty()) iterator.remove();
         }
         if (levelLinks.isEmpty()) LINKS.remove(level);
     }
 
     public static synchronized int relationshipCount(ServerLevel level) {
-        Map<LinkKey, LinkedHashSet<UUID>> levelLinks = LINKS.get(level);
+        Map<LinkKey, LinkGroup> levelLinks = LINKS.get(level);
         return levelLinks == null ? 0 : levelLinks.size();
     }
 
     public static synchronized int memberCount(ServerLevel level) {
-        Map<LinkKey, LinkedHashSet<UUID>> levelLinks = LINKS.get(level);
-        return levelLinks == null ? 0 : levelLinks.values().stream().mapToInt(LinkedHashSet::size).sum();
+        Map<LinkKey, LinkGroup> levelLinks = LINKS.get(level);
+        return levelLinks == null ? 0 : levelLinks.values().stream().mapToInt(group -> group.members.size()).sum();
     }
 
     /** Visit each group once per pulse, even if its original first member has unloaded. */
@@ -63,15 +64,18 @@ public final class LinkRuntime {
     public static synchronized void tickVisuals(TickEvent.LevelTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.level instanceof ServerLevel level)
             || level.getGameTime() % 4 != 0) return;
-        Map<LinkKey, LinkedHashSet<UUID>> groups = LINKS.get(level);
+        Map<LinkKey, LinkGroup> groups = LINKS.get(level);
         if (groups == null) return;
-        Iterator<LinkedHashSet<UUID>> values = groups.values().iterator();
+        Iterator<LinkGroup> values = groups.values().iterator();
         while (values.hasNext()) {
-            LinkedHashSet<UUID> ids = values.next();
+            LinkGroup group = values.next();
+            LinkedHashSet<UUID> ids = group.members;
             Entity previous = null;
             for (Iterator<UUID> iterator = ids.iterator(); iterator.hasNext();) {
-                Entity entity = level.getEntity(iterator.next());
+                UUID id = iterator.next();
+                Entity entity = level.getEntity(id);
                 if (!(entity instanceof SpellManifestationEntity) || entity.isRemoved()) {
+                    group.volley.leave(id);
                     iterator.remove();
                     continue;
                 }
@@ -85,6 +89,11 @@ public final class LinkRuntime {
             if (ids.isEmpty()) values.remove();
         }
         if (groups.isEmpty()) LINKS.remove(level);
+    }
+
+    private static final class LinkGroup {
+        final LinkedHashSet<UUID> members = new LinkedHashSet<>();
+        final ImpactVolley volley = new ImpactVolley();
     }
 
     private record LinkKey(UUID castId, int nodeId) {}

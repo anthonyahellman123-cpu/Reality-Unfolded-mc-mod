@@ -23,7 +23,7 @@ public final class WordRegistry {
         register(SpellWordId.AVOID_WALLS, new TravelWord(), "Avoid Walls", "↱", "MOTION",
             "Bend a bolt around a nearby obstruction if there is a clear way back to its course.");
         register(SpellWordId.CONVERGE, new ConvergeWord(), "Converge", "◎", "MOTION",
-            "Guide forms reaching this word together to a selected point or their shared center.");
+            "Gather at a point or shared center. After IMPACT, steer the volley to the first living hit. Use POSITION to fix a point.");
         register(SpellWordId.VELOCITY, new VelocityWord(), "Velocity", "⇢", "MOTION",
             "Read velocity or copy a target's motion to a form. A number sets speed in tenths per tick.",
             new SpellWordPresentation.ParameterSpec(-1, 40, -1, 1, "× 0.1 b/t"));

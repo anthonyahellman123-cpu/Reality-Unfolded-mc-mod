@@ -8,6 +8,9 @@ public final class ConvergeWord implements SpellWord {
     @Override public WordOutcome execute(SpellProgram program, SpellNode node, SpellExecutionContext context) {
         var form = context.manifestation();
         if (form == null) return WordOutcome.terminate(context);
+        if (context.phase() == SpellPhase.IMPACT) {
+            return ConvergenceRuntime.onImpact(context);
+        }
         Vec3 goal = null;
         if (context.focus() != SpellExecutionContext.Focus.ORIGIN) {
             if (context.entityTarget() != null && !context.permits(context.entityTarget())) {
