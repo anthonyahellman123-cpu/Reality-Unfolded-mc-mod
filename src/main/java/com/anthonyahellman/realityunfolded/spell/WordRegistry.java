@@ -16,6 +16,10 @@ public final class WordRegistry {
         new EnumMap<>(SpellWordId.class);
 
     static {
+        register(SpellWordId.FLIGHT, new TravelWord(), "Flight", "↗", "MOTION",
+            "Maintains travel speed in air and cancels existing gravity. Keeps vertical motion.");
+        register(SpellWordId.BOUNCE, new TravelWord(), "Bounce", "↸", "MOTION",
+            "Rebounds from block faces. Each armed impact runs once.");
         register(SpellWordId.POSITION, new PositionWord(), "Position", "⌖", "CONTEXT",
             "Captures a fixed point from a subject, block, impact or current origin.");
         register(SpellWordId.AIR, new SpaceWord(), "Air", "◌", "LOGIC",

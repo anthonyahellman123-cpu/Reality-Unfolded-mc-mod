@@ -41,7 +41,9 @@ public enum SpellWordId {
     LAND(false),
     ORE(false),
     DETECT(false),
-    TIMER(false);
+    TIMER(false),
+    FLIGHT(false),
+    BOUNCE(false);
 
     private final boolean acceptsPower;
 

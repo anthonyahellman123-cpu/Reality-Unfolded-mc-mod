@@ -26,6 +26,23 @@ public final class MotionBehavior {
         return motion.scale(next / speed);
     }
 
+    /** Reflect only the incoming component of motion along a unit surface normal. */
+    public static Vec3 rebound(Vec3 motion, Vec3 normal) {
+        double approach = motion.dot(normal);
+        if (!Double.isFinite(approach) || approach >= 0) return motion;
+        return motion.subtract(normal.scale(2 * approach));
+    }
+
+    /** Restore only drag loss. Preserve direction changes and stronger external impulses. */
+    public static Vec3 maintainFlight(Vec3 beforeDrag, Vec3 afterDrag) {
+        double before = beforeDrag.length();
+        double after = afterDrag.length();
+        if (!Double.isFinite(before) || !Double.isFinite(after) || after < 1.0e-8 || after >= before) {
+            return afterDrag;
+        }
+        return afterDrag.scale(before / after);
+    }
+
     /** Apply one signed impulse, keeping motion perpendicular to the impulse before bounding speed. */
     public static Vec3 impulse(Vec3 motion, Vec3 direction, double strength) {
         double length = direction.length();

@@ -57,6 +57,9 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     protected double basePower = 1.0D;
     private boolean homing;
     private boolean redirected;
+    private boolean flight;
+    private boolean bouncing;
+    @Nullable private Vec3 postContactMotion;
     private boolean legacyHomeFallback;
     @Nullable private UUID homingTargetId;
     private int gravityDirection;
@@ -99,7 +102,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     }
 
     private void syncAppearance() {
-        entityData.set(APPEARANCE, ManifestationAppearance.flags(delayed, timerPending, sustain.active()));
+        entityData.set(APPEARANCE, ManifestationAppearance.flags(delayed, timerPending, sustain.active(), flight));
     }
 
     @Override
@@ -139,7 +142,19 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
                 hasImpulse = true;
             }
         }
+        boolean maintain = (appearance() & ManifestationAppearance.FLIGHT) != 0 && !delayed && !isInWater() && !isInLava();
+        Vec3 beforeDrag = getDeltaMovement();
         super.tick();
+        if (isRemoved()) return;
+        if (postContactMotion != null) {
+            // Vanilla advances a throwable after onHit. Start the reflected segment next tick
+            // so the remainder can never jump straight through an adjacent wall.
+            setDeltaMovement(postContactMotion);
+            postContactMotion = null;
+            hasImpulse = true;
+        } else if (maintain && !delayed && !impactSpent) {
+            setDeltaMovement(MotionBehavior.maintainFlight(beforeDrag, getDeltaMovement()));
+        }
         if (level().isClientSide()) {
             clientParticles();
         } else if (level() instanceof ServerLevel serverLevel) {
@@ -163,6 +178,18 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         homing = true;
         homingTargetId = target == null ? null : target.getUUID();
         legacyHomeFallback = allowLegacyFallback;
+    }
+
+    public final void enableFlight() {
+        flight = true;
+        gravityDirection = 0;
+        syncAppearance();
+    }
+
+    public final boolean enableBounce() {
+        if (!supportsImpact() || impactSpent) return false;
+        bouncing = true;
+        return true;
     }
 
     public final void enableRedirect() {
@@ -274,6 +301,9 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
                 position().add(direction.scale(0.2D)), direction, basePower);
             child.homing = homing;
             child.redirected = redirected;
+            child.flight = flight;
+            child.bouncing = bouncing;
+            child.syncAppearance();
             child.homingTargetId = homingTargetId;
             child.legacyHomeFallback = legacyHomeFallback;
             child.gravityDirection = gravityDirection;
@@ -338,11 +368,24 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         SpellExecutionContext impact = context(SpellPhase.IMPACT).atImpact(result.getLocation(), target, block, face);
         SpellDebug.impact(impact);
         Vec3 hit = result.getLocation();
-        ((ServerLevel) level()).sendParticles(VoidTrail.SILVER, hit.x, hit.y, hit.z, 6, 0.13, 0.13, 0.13, 0.02);
-        impactSpent = true;
+        boolean reflect = bouncing && face != null;
+        if (reflect) {
+            Vec3 normal = Vec3.atLowerCornerOf(face.getNormal());
+            setPos(hit.add(normal.scale(.01)));
+            setDeltaMovement(MotionBehavior.rebound(getDeltaMovement(), normal));
+        } else {
+            setPos(hit);
+            impactSpent = true;
+        }
+        ((ServerLevel) level()).sendParticles(reflect ? VoidTrail.INDIGO : VoidTrail.SILVER,
+            hit.x, hit.y, hit.z, 6, 0.13, 0.13, 0.13, 0.02);
         int[] armed = impactContinuations;
         impactContinuations = new int[0];
         SpellExecutor.execute(program, java.util.Arrays.stream(armed).boxed().toList(), impact);
+        if (reflect && !delayed && !isRemoved()) {
+            postContactMotion = getDeltaMovement();
+            setDeltaMovement(Vec3.ZERO);
+        }
         discardAfterImpactIfReady();
     }
 
@@ -381,6 +424,8 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         tag.putDouble("base_power", basePower);
         tag.putBoolean("homing", homing);
         tag.putBoolean("redirected", redirected);
+        tag.putBoolean("flight", flight);
+        tag.putBoolean("bouncing", bouncing);
         tag.putBoolean("legacy_home_fallback", legacyHomeFallback);
         tag.putInt("gravity_direction", gravityDirection);
         tag.putInt("speed_trend", speedTrend);
@@ -408,6 +453,8 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         basePower = tag.getDouble("base_power");
         homing = tag.getBoolean("homing");
         redirected = tag.getBoolean("redirected");
+        flight = tag.getBoolean("flight");
+        bouncing = tag.getBoolean("bouncing");
         legacyHomeFallback = tag.getBoolean("legacy_home_fallback");
         gravityDirection = Integer.compare(tag.getInt("gravity_direction"), 0);
         verticalTravel = Integer.signum(tag.getInt("vertical_travel"));

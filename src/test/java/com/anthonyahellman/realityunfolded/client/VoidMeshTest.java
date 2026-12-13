@@ -35,11 +35,11 @@ class VoidMeshTest {
     }
 
     @Test void independentCuesAndFlightHaveDistinctSilhouettes() {
-        assertEquals(0, ManifestationAppearance.flags(false, false, false));
-        assertEquals(7, ManifestationAppearance.flags(true, true, true));
-        var held = sample(true, 5, ManifestationAppearance.flags(true, false, false));
-        var timer = sample(true, 5, ManifestationAppearance.flags(false, true, false));
-        var sustained = sample(true, 5, ManifestationAppearance.flags(false, false, true));
+        assertEquals(0, ManifestationAppearance.flags(false, false, false, false));
+        assertEquals(7, ManifestationAppearance.flags(true, true, true, false));
+        var held = sample(true, 5, ManifestationAppearance.flags(true, false, false, false));
+        var timer = sample(true, 5, ManifestationAppearance.flags(false, true, false, false));
+        var sustained = sample(true, 5, ManifestationAppearance.flags(false, false, true, false));
         assertNotEquals(held, timer);
         assertNotEquals(timer, sustained);
         assertNotEquals(held, sustained);

@@ -6,9 +6,12 @@ public final class ManifestationAppearance {
     public static final int TIMED = 2;
     public static final int SUSTAINED = 4;
 
+    public static final int FLIGHT = 8;
+
     private ManifestationAppearance() {}
 
-    public static byte flags(boolean held, boolean timed, boolean sustained) {
-        return (byte) ((held ? HELD : 0) | (timed ? TIMED : 0) | (sustained ? SUSTAINED : 0));
+    public static byte flags(boolean held, boolean timed, boolean sustained, boolean flight) {
+        return (byte) ((held ? HELD : 0) | (timed ? TIMED : 0) | (sustained ? SUSTAINED : 0)
+            | (flight ? FLIGHT : 0));
     }
 }
