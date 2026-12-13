@@ -1,6 +1,11 @@
 package com.anthonyahellman.realityunfolded.spell.word;
 
 import com.anthonyahellman.realityunfolded.spell.*;
+import com.anthonyahellman.realityunfolded.RealityUnfolded;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
@@ -9,6 +14,9 @@ import net.minecraftforge.common.Tags;
 
 /** Read one loaded cell and leave the subject intact for either IF branch. */
 public final class SpaceWord implements SpellWord {
+    private static final TagKey<Block> ROCK = TagKey.create(Registries.BLOCK,
+        new ResourceLocation(RealityUnfolded.MOD_ID, "rock"));
+
     @Override public WordOutcome execute(SpellProgram program, SpellNode node, SpellExecutionContext context) {
         Vec3 point = context.spatialPoint();
         boolean matches = point != null && test(node.word(), context, BlockPos.containing(point));
@@ -28,6 +36,7 @@ public final class SpaceWord implements SpellWord {
         return switch (word) {
             case AIR -> state.getFluidState().isEmpty() && state.getCollisionShape(context.level(), pos).isEmpty();
             case LAND -> state.isFaceSturdy(context.level(), pos, face);
+            case ROCK -> state.is(ROCK) && !state.is(Tags.Blocks.ORES);
             case ORE -> state.is(Tags.Blocks.ORES);
             default -> throw new IllegalArgumentException("Unknown spatial word " + word);
         };

@@ -18,6 +18,10 @@ public final class WordRegistry {
         new EnumMap<>(SpellWordId.class);
 
     static {
+        register(SpellWordId.ROCK, new SpaceWord(), "Rock", "⬟", "LOGIC",
+            "Tests for a block in the rock tag. Ore has a separate test.");
+        register(SpellWordId.AVOID_WALLS, new TravelWord(), "Avoid Walls", "↱", "MOTION",
+            "Bend a bolt around a nearby obstruction if there is a clear way back to its course.");
         register(SpellWordId.CONVERGE, new ConvergeWord(), "Converge", "◎", "MOTION",
             "Guide forms reaching this word together to a selected point or their shared center.");
         register(SpellWordId.VELOCITY, new VelocityWord(), "Velocity", "⇢", "MOTION",

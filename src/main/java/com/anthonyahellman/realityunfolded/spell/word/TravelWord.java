@@ -8,7 +8,9 @@ public final class TravelWord implements SpellWord {
         var form = context.manifestation();
         if (form == null || form.isRemoved() || form.impactSpent()) return WordOutcome.terminate(context);
         if (node.word() == SpellWordId.FLIGHT) form.enableFlight();
-        else if (!form.enableBounce()) return WordOutcome.terminate(context);
+        else if (node.word() == SpellWordId.AVOID_WALLS) {
+            if (!form.enableAvoidance()) return WordOutcome.terminate(context);
+        } else if (!form.enableBounce()) return WordOutcome.terminate(context);
         return WordOutcome.continueWith(context);
     }
 }

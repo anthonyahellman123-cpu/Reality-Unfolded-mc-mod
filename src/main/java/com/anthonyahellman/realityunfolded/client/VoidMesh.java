@@ -92,6 +92,13 @@ public final class VoidMesh {
             diamond(out, 0, 0, .047, .115, IRIS);
             diamond(out, 0, 0, .10, .032, SILVER);
         }
+        if ((flags & DETOUR) != 0 && !orb) {
+            double turn = .043 * sin(.32 * ticks);
+            for (int sign = -1; sign <= 1; sign += 2) {
+                diamond(out, sign * .24, turn, .041, .013, PALE);
+                diamond(out, sign * .20, turn + .034, .017, .017, IRIS);
+            }
+        }
         if ((flags & CONVERGING) != 0) {
             double radius = r + .088 - .18 * ((ticks % 10) / 10.0);
             for (int i = 0; i < 4; i++) {

@@ -1,0 +1,12 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:base_stone_overworld",
+    "#minecraft:base_stone_nether",
+    "minecraft:end_stone",
+    "minecraft:cobblestone",
+    "minecraft:cobbled_deepslate",
+    { "id": "#forge:stone", "required": false },
+    { "id": "#forge:cobblestone", "required": false }
+  ]
+}

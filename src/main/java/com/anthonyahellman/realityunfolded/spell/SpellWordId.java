@@ -50,7 +50,9 @@ public enum SpellWordId {
     CHAIN(false),
     VELOCITY(false),
     RETRACE(false),
-    CONVERGE(false);
+    CONVERGE(false),
+    AVOID_WALLS(false),
+    ROCK(false);
 
     private final boolean acceptsPower;
 

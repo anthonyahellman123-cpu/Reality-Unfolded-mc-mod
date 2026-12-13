@@ -30,6 +30,8 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.ThrowableProjectile;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ClipContext;
+import com.anthonyahellman.realityunfolded.spell.runtime.WallDetour;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -64,6 +66,8 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     @Nullable private TravelPath path;
     @Nullable private Convergence route;
     private boolean bouncing;
+    private boolean avoiding;
+    @Nullable private WallDetour detour;
     @Nullable private Vec3 postContactMotion;
     private boolean legacyHomeFallback;
     @Nullable private UUID homingTargetId;
@@ -110,6 +114,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     private void syncAppearance() {
         int flags = ManifestationAppearance.flags(delayed, timerPending, sustain.active(), flight);
         if (path != null && path.returning()) flags |= ManifestationAppearance.RETRACING;
+        if (detour != null) flags |= ManifestationAppearance.DETOUR;
         if (route != null) flags |= ManifestationAppearance.CONVERGING;
         entityData.set(APPEARANCE, (byte) flags);
     }
@@ -154,7 +159,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
                 setDeltaMovement(step);
                 hasImpulse = true;
             }
-        } else if (!level().isClientSide() && !delayed) {
+        } else if (!level().isClientSide() && !delayed && detour == null) {
             if (homing) steerTowardTarget();
             if (verticalTravel != 0 && level().getBlockState(blockPosition())
                 .getCollisionShape(level(), blockPosition()).isEmpty()) {
@@ -167,14 +172,37 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
                 hasImpulse = true;
             }
         }
+        if (!delayed && !reverse && !guided && avoiding && !level().isClientSide()) {
+            if (detour == null) {
+                detour = WallDetour.find(start, getDeltaMovement(), this::clearSegment);
+                if (detour != null) syncAppearance();
+            }
+            if (detour != null) {
+                setDeltaMovement(detour.step(start));
+                hasImpulse = true;
+            }
+        }
+        boolean navigating = detour != null && !delayed;
         boolean maintain = (appearance() & ManifestationAppearance.FLIGHT) != 0 && !delayed && !isInWater() && !isInLava();
         Vec3 beforeDrag = getDeltaMovement();
         super.tick();
         if (isRemoved()) return;
-        if (guided && route != null && (route = route.next()) == null) {
-            setDeltaMovement(Vec3.ZERO);
-            hasImpulse = true;
-            syncAppearance();
+        if (navigating && detour != null) {
+            Vec3 incoming = detour.incoming();
+            detour = detour.afterMove(position());
+            if (detour == null) {
+                setDeltaMovement(incoming);
+                hasImpulse = true;
+                syncAppearance();
+            }
+        }
+        if (guided && route != null) {
+            route = route.next();
+            if (route == null) {
+                setDeltaMovement(Vec3.ZERO);
+                hasImpulse = true;
+                syncAppearance();
+            }
         }
         if (path != null && !delayed) {
             if (!reverse) path.record(start, position());
@@ -190,7 +218,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
             setDeltaMovement(postContactMotion);
             postContactMotion = null;
             hasImpulse = true;
-        } else if (maintain && !reverse && !guided && !delayed && !impactSpent) {
+        } else if (maintain && !navigating && !reverse && !guided && !delayed && !impactSpent) {
             setDeltaMovement(MotionBehavior.maintainFlight(beforeDrag, getDeltaMovement()));
         }
         if (level().isClientSide()) {
@@ -231,12 +259,32 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     public final boolean beginRetrace() {
         if (path == null || isRemoved() || impactSpent || !path.begin()) return false;
         route = null;
+        detour = null;
         syncAppearance();
         return true;
     }
 
+    public final boolean enableAvoidance() {
+        if (!supportsImpact()) return false;
+        avoiding = true;
+        return true;
+    }
+
+    private boolean clearSegment(Vec3 from, Vec3 to) {
+        BlockPos a = BlockPos.containing(from);
+        BlockPos b = BlockPos.containing(to);
+        // These rays span at most seven blocks. Check both crossed chunks on diagonals too.
+        if (!level().isInWorldBounds(a) || !level().isInWorldBounds(b)
+            || !level().hasChunkAt(a) || !level().hasChunkAt(b)
+            || !level().hasChunkAt(new BlockPos(a.getX(), a.getY(), b.getZ()))
+            || !level().hasChunkAt(new BlockPos(b.getX(), b.getY(), a.getZ()))) return false;
+        return level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this))
+            .getType() == HitResult.Type.MISS;
+    }
+
     public final void beginConvergence(Convergence action) {
         if (path != null && path.returning()) path.cancel();
+        detour = null;
         route = action;
         syncAppearance();
     }
@@ -262,9 +310,10 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     }
 
     private void clearGuidance() {
-        if (route == null && (path == null || !path.returning())) return;
+        if (route == null && detour == null && (path == null || !path.returning())) return;
         if (path != null && path.returning()) path.cancel();
         route = null;
+        detour = null;
         syncAppearance();
     }
 
@@ -373,6 +422,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
             child.redirected = redirected;
             child.flight = flight;
             child.bouncing = bouncing;
+            child.avoiding = avoiding;
             child.syncAppearance();
             child.homingTargetId = homingTargetId;
             child.legacyHomeFallback = legacyHomeFallback;
@@ -500,6 +550,8 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         tag.putBoolean("redirected", redirected);
         tag.putBoolean("flight", flight);
         tag.putBoolean("bouncing", bouncing);
+        tag.putBoolean("avoiding", avoiding);
+        if (detour != null) detour.save(tag);
         tag.putBoolean("legacy_home_fallback", legacyHomeFallback);
         tag.putInt("gravity_direction", gravityDirection);
         tag.putInt("speed_trend", speedTrend);
@@ -532,6 +584,9 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         redirected = tag.getBoolean("redirected");
         flight = tag.getBoolean("flight");
         bouncing = tag.getBoolean("bouncing");
+        avoiding = supportsImpact() && tag.getBoolean("avoiding");
+        detour = avoiding && route == null && (path == null || !path.returning())
+            ? WallDetour.load(tag, position()) : null;
         legacyHomeFallback = tag.getBoolean("legacy_home_fallback");
         gravityDirection = Integer.compare(tag.getInt("gravity_direction"), 0);
         verticalTravel = Integer.signum(tag.getInt("vertical_travel"));

@@ -43,7 +43,7 @@ public final class SpellServerCheck {
     private static SpellOrbEntity independent;
     private static Vec3 meeting;
     private static final Vec3[] samples = new Vec3[5];
-    private static SpellBoltEntity bolt, impactTimer;
+    private static SpellBoltEntity bolt, impactTimer, around, blocked;
     private static long began;
     private static UUID linkedCast, chainCast;
     private static boolean checkedRebound, checkedImpact, checkedResume;
@@ -103,6 +103,7 @@ public final class SpellServerCheck {
         require(!apply("AIR", hit).condition(), "solid rejects air");
         require(apply("LAND", hit).condition(), "solid face");
         require(apply("ORE", hit).condition(), "Forge ores tag");
+        require(!apply("ROCK", hit).condition(), "rock must exclude ore");
         require(!apply("ORE", base).condition(), "non-ore");
         var fixed = apply("POSITION", hit);
         require(fixed.blockTarget() == null && fixed.position().equals(Vec3.atCenterOf(wall)), "position");
@@ -201,6 +202,14 @@ public final class SpellServerCheck {
     }
 
     private static void flightChecks() throws Exception {
+        level.setBlockAndUpdate(wall.above(3), Blocks.STONE.defaultBlockState());
+        for (int y = 5; y <= 7; y++) for (int z = -1; z <= 1; z++) {
+            level.setBlockAndUpdate(wall.offset(0, y, z), Blocks.STONE.defaultBlockState());
+        }
+        around = navigator(3);
+        blocked = navigator(6);
+        require(apply("ROCK", around.context(SpellPhase.MANIFESTATION)
+            .withBlockTarget(wall.above(3), Direction.WEST)).condition(), "rock tag missing stone");
         var group = orb(SpellParser.parse("FLIGHT VELOCITY(5) SPLIT(3) TIMER(3) CONVERGE TIMER(5)"), 6);
         siblings = level.getEntitiesOfClass(SpellOrbEntity.class, new AABB(wall).inflate(10),
             orb -> !orb.isRemoved() && group.castId().equals(orb.castId()));
@@ -227,6 +236,15 @@ public final class SpellServerCheck {
         var impulse = orb(SpellParser.parse("SELF BLAST DAMPEN"), 6);
         require(Math.abs(impulse.getDeltaMovement().length() - .2675) < 1.0e-6, "dampened impulse");
         impulse.discard();
+    }
+
+    private static SpellBoltEntity navigator(int y) throws Exception {
+        var program = SpellParser.parse("FLIGHT VELOCITY(10) AVOID_WALLS TIMER(10)");
+        var nav = SpellBoltEntity.create(level, program, player.getUUID(), UUID.randomUUID(),
+            null, start.add(0, y, 0), new Vec3(1, 0, 0), 1);
+        require(level.addFreshEntity(nav), "navigator spawn");
+        SpellExecutor.begin(program, nav.context(SpellPhase.MANIFESTATION));
+        return nav;
     }
 
     private static SpellOrbEntity orb(SpellProgram program, double z) {
@@ -259,6 +277,9 @@ public final class SpellServerCheck {
                 }
             }
             if (ticks == 3) {
+                require(blocked.isRemoved() && blocked.impactSpent(), "sealed wall bypassed");
+                require(!around.isRemoved() && Math.abs(around.getZ() - start.z) > 1
+                    && (around.appearance() & ManifestationAppearance.DETOUR) != 0, "bolt missed detour");
                 require(siblings.stream().allMatch(o -> (o.appearance() & ManifestationAppearance.CONVERGING) != 0),
                     "split children did not join");
                 require((independent.appearance() & ManifestationAppearance.CONVERGING) == 0, "mixed two casts");
@@ -297,6 +318,10 @@ public final class SpellServerCheck {
                 checkedImpact = true;
             }
             if (ticks == 9) {
+                require(!around.isRemoved() && Math.abs(around.getZ() - start.z) < .001
+                    && around.getX() > wall.getX() + 2 && around.getDeltaMovement().x > .99
+                    && (around.appearance() & ManifestationAppearance.DETOUR) == 0, "did not rejoin path");
+                RealityUnfolded.LOGGER.info("[RU SERVER TEST] Rock tag, clear detour and sealed wall impact passed");
                 require(independent.isRemoved() && siblings.stream().allMatch(o -> o.isRemoved()), "group survived");
                 require(moving.getDeltaMovement().y < 0, "timed sink");
                 require(held.getDeltaMovement().y > 0, "delay release");
@@ -315,6 +340,11 @@ public final class SpellServerCheck {
                 require(reverse.isRemoved() && moving.isRemoved() && held.isRemoved(), "terminal timer expiry");
                 require(DelayedSpellRuntime.continuationCount(level, moving.castId()) == 0, "queue cleanup");
                 var server = level.getServer();
+                require(around.isRemoved(), "navigator survived its timer");
+                level.setBlockAndUpdate(wall.above(3), Blocks.AIR.defaultBlockState());
+                for (int y = 5; y <= 7; y++) for (int z = -1; z <= 1; z++) {
+                    level.setBlockAndUpdate(wall.offset(0, y, z), Blocks.AIR.defaultBlockState());
+                }
                 level.setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
                 server.getPlayerList().remove(player);
                 channel.finishAndReleaseAll();

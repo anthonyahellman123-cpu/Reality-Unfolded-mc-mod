@@ -9,6 +9,7 @@ public final class ManifestationAppearance {
     public static final int FLIGHT = 8;
     public static final int RETRACING = 16;
     public static final int CONVERGING = 32;
+    public static final int DETOUR = 64;
 
     private ManifestationAppearance() {}
 
