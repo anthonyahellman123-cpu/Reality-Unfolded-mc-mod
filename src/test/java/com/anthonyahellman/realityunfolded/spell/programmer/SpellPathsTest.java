@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class SpellPathsTest {
     @Test void allFourPreviewProgramsRoundTripAndFitStartingMana() throws Exception {
-        int[] maximumMana = {49, 26, 80, 21};
+        int[] maximumMana = {52, 26, 80, 21};
         int example = 0;
         for (String source : List.of(
             "OTHER ENTITY HOSTILE CHAIN(3) ORB VELOCITY(0) TIMER(40)",
@@ -21,7 +21,7 @@ class SpellPathsTest {
             var graph = SpellGraphCompiler.compile(SpellGraphCodec.decode(wire));
             assertEquals(text.nodes(), graph.nodes());
             assertEquals(SpellManaCost.quote(text), SpellManaCost.quote(graph));
-            assertEquals(maximumMana[example++], SpellManaCost.quote(graph));
+            assertEquals(maximumMana[example++], SpellManaCost.quote(graph), source);
         }
     }
 

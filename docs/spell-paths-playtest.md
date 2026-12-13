@@ -12,7 +12,7 @@ These are ordinary compositions you can edit. Face horizontally in an open area 
 
 | Command | Expected result | Mana at base power |
 | --- | --- | --- |
-| `/ru cast OTHER ENTITY HOSTILE CHAIN(3) ORB VELOCITY(0) TIMER(40)` | With three nearby hostile mobs, a stationary orb appears at each selected center for two seconds. A silver and indigo pulse travels between successive recipients. The positions stay fixed as the mobs move. | 5 to start, then 14, 15 and 15. Up to 49. |
+| `/ru cast OTHER ENTITY HOSTILE CHAIN(3) ORB VELOCITY(0) TIMER(40)` | With three nearby hostile mobs, a stationary orb appears at each selected center for two seconds. A silver and indigo pulse travels between successive recipients. The positions stay fixed as the mobs move. | 5 to start, then 15, 16 and 16. Up to 52. |
 | `/ru cast ORB FLIGHT VELOCITY(7) RISE TIMER(16) RETRACE TIMER(16)` | The orb flies up a curve, reverses at tick 16 and expires at its launch point. Opposed glints rotate backward during the return. | 26 |
 | `/ru cast ORB FLIGHT VELOCITY(4) SPLIT(4) TIMER(28) CONVERGE TIMER(14)` | Four forms fan out for 28 ticks, then travel toward their shared center. Four silver marks draw inward while the movement is active. | 80 |
 | `/ru cast BOLT FLIGHT VELOCITY(5) AVOID_WALLS TIMER(24)` | Aim at the center of an isolated solid block. Compare against a solid 3 × 3 wall. The bolt can take a clear flank and recover its heading. With no clear path it hits the wall. | 21 |
