@@ -11,12 +11,13 @@ public final class DetectWord implements SpellWord {
             found = context.spatialPoint() != null;
         } else if (context.entityQuery() != null) {
             found = TargetResolver.any(context, context.entityQuery());
+        } else if (context.focus() == SpellExecutionContext.Focus.ORIGIN && context.manifestation() != null) {
+            found = !context.manifestation().isRemoved();
         } else if (context.blockTarget() != null) {
             var block = context.blockTarget();
             found = SpaceWord.available(context, block) && !context.level().getBlockState(block).isAir();
         } else {
-            found = context.focus() == SpellExecutionContext.Focus.POINT
-                || (context.focus() == SpellExecutionContext.Focus.ORIGIN && context.manifestation() != null);
+            found = context.focus() == SpellExecutionContext.Focus.POINT;
         }
         SpellDebug.condition(context, "DETECT", found);
         return WordOutcome.continueWith(context.withCondition(found));

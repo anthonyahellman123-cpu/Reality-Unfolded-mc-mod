@@ -18,7 +18,7 @@ public final class TouchWord implements SpellWord {
         Vec3 eye = caster.getEyePosition();
         double blockReach = TargetResolver.blockReach(caster);
         double entityReach = TargetResolver.entityReach(caster);
-        BlockHitResult blockHit = caster.pick(blockReach, 0.0F, false) instanceof BlockHitResult hit
+        BlockHitResult blockHit = caster.pick(blockReach, 1.0F, false) instanceof BlockHitResult hit
             && hit.getType() == HitResult.Type.BLOCK ? hit : null;
         Vec3 entityEnd = eye.add(caster.getLookAngle().scale(entityReach));
         EntityHitResult entityHit = ProjectileUtil.getEntityHitResult(caster, eye, entityEnd,

@@ -4,6 +4,7 @@ import com.anthonyahellman.realityunfolded.RealityUnfolded;
 import com.anthonyahellman.realityunfolded.mana.ManaData;
 import com.anthonyahellman.realityunfolded.mana.SpellManaCost;
 import com.anthonyahellman.realityunfolded.spell.SpellDebug;
+import com.anthonyahellman.realityunfolded.spell.SpellTrace;
 import com.anthonyahellman.realityunfolded.spell.SpellCastService;
 import com.anthonyahellman.realityunfolded.spell.SpellNode;
 import com.anthonyahellman.realityunfolded.spell.SpellParser;
@@ -39,6 +40,8 @@ public final class SpellCommands {
             .then(Commands.literal("inspect")
                 .then(Commands.argument("words", StringArgumentType.greedyString())
                     .executes(context -> inspect(context.getSource(), StringArgumentType.getString(context, "words")))))
+            .then(Commands.literal("trace")
+                .executes(context -> trace(context.getSource())))
             .then(Commands.literal("mana")
                 .executes(context -> mana(context.getSource())))
             .then(Commands.literal("links")
@@ -85,6 +88,17 @@ public final class SpellCommands {
         }
     }
 
+    private static int trace(CommandSourceStack source) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        var lines = SpellTrace.latest(source.getPlayerOrException().getUUID());
+        if (lines.isEmpty()) {
+            source.sendSuccess(() -> Component.literal("[RU] No spell recorded this session."), false);
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("[RU] Latest cast · branch and recent events"), false);
+        for (String line : lines) source.sendSuccess(() -> Component.literal(line), false);
+        return lines.size();
+    }
+
     private static int mana(CommandSourceStack source) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         ManaData mana = ManaData.get(source.getPlayerOrException());
         source.sendSuccess(() -> Component.literal("[RU] Mana: " + mana.current() + " / " + mana.maximum()
@@ -105,7 +119,10 @@ public final class SpellCommands {
         source.sendSuccess(() -> Component.literal("[RU] /ru cast BOLT"), false);
         source.sendSuccess(() -> Component.literal("[RU] /ru cast BOLT IMPACT IGNITE"), false);
         source.sendSuccess(() -> Component.literal("[RU] /ru cast BOLT IMPACT EXPLOSION AMPLIFY"), false);
-        source.sendSuccess(() -> Component.literal("[RU] /ru cast BREAK"), false);
+        source.sendSuccess(() -> Component.literal("[RU] /ru cast ORB RISE TIMER(40) SINK TIMER(60)"), false);
+        source.sendSuccess(() -> Component.literal("[RU] /ru cast BOLT FLIGHT BOUNCE SPLIT LINK TIMER(80)"), false);
+        source.sendSuccess(() -> Component.literal("[RU] /ru cast TOUCH ORE IF ORB TIMER(40)"), false);
+        source.sendSuccess(() -> Component.literal("[RU] /ru trace"), false);
         source.sendSuccess(() -> Component.literal("[RU] /ru cast BOLT HOME IMPACT IGNITE"), false);
         source.sendSuccess(() -> Component.literal("[RU] /ru cast BOLT SPLIT SPLIT HOME IMPACT IGNITE"), false);
         source.sendSuccess(() -> Component.literal("[RU] Legacy developer input SPLIT(n) remains accepted."), false);

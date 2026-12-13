@@ -9,6 +9,7 @@ import com.anthonyahellman.realityunfolded.spell.SpellValidationException;
 import net.minecraft.network.chat.Component;
 import com.anthonyahellman.realityunfolded.spell.SpellExecutionContext;
 import com.anthonyahellman.realityunfolded.spell.SpellDebug;
+import com.anthonyahellman.realityunfolded.spell.SpellTrace;
 import com.anthonyahellman.realityunfolded.spell.SpellExecutor;
 import com.anthonyahellman.realityunfolded.spell.SpellProgram;
 import com.anthonyahellman.realityunfolded.spell.SpellWordId;
@@ -90,6 +91,7 @@ public final class DelayedSpellRuntime {
             if (hold) manifestation.suspendForDelay();
             if (timer) manifestation.setTimerPending(true);
         }
+        SpellTrace.note(context, node.word() + " scheduled for " + delayTicks + " ticks");
         RealityUnfolded.LOGGER.info("[RU SPELL] CONTINUATION_SUSPENDED cast={} branch={} word={} ticks={} nodes={}",
             context.castId(), context.branchId(), node.word(), delayTicks, nodes);
         return true;
@@ -145,6 +147,7 @@ public final class DelayedSpellRuntime {
             if (!stillHeld) manifestation.resumeFromDelay();
             manifestation.setTimerPending(stillTimed);
             if (continuation.timer && continuation.nodes.isEmpty()) {
+                SpellTrace.note(context, "TIMER expired");
                 manifestation.discard();
                 return;
             }
@@ -152,6 +155,7 @@ public final class DelayedSpellRuntime {
                 context = context.afterTravel(manifestation.position());
             }
         }
+        SpellTrace.note(context, (continuation.timer ? "TIMER" : "DELAY") + " resumed at " + context.position());
         // A remote capture must not load its old chunk at dispatch.
         BlockPos origin = BlockPos.containing(context.position());
         if (!context.level().isInWorldBounds(origin) || !context.level().hasChunkAt(origin)
