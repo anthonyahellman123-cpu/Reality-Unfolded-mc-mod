@@ -73,6 +73,17 @@ class MotionBehaviorTest {
         assertEquals(launched, MotionBehavior.verticalTravelStep(launched, 0));
     }
 
+    @Test void verticalTravelCannotBypassTheSpeedCapAfterVelocity() {
+        for (int sign : new int[]{1, -1}) {
+            var motion = new Vec3(4, 0, 0);
+            for (int i = 0; i < 20; i++) {
+                motion = MotionBehavior.verticalTravelStep(motion, sign);
+                assertTrue(motion.length() <= MotionBehavior.MAX_SPEED + 1.e-8);
+                assertTrue(motion.y * sign > 0);
+            }
+        }
+    }
+
     @Test void verticalTravelRoundTripsThroughTheCanvasAndSharesTextPricing() throws Exception {
         SpellProgram text = SpellParser.parse("ORB RISE DELAY(20) SINK");
         SpellGraphDraft graph = SpellGraphCodec.fromProgram(text);

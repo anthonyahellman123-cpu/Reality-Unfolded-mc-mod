@@ -40,7 +40,7 @@ public final class SpellServerCheck {
     private static EmbeddedChannel channel, peerChannel;
     private static ServerPlayer peer;
     private static UUID sharedCast, limitedCast;
-    private static BlockPos wall, veto;
+    private static BlockPos wall, veto, returnBlock;
     private static int vetoCount;
     private static Vec3 start;
     private static SpellOrbEntity moving, held, reverse;
@@ -48,7 +48,7 @@ public final class SpellServerCheck {
     private static SpellOrbEntity independent;
     private static Vec3 meeting;
     private static final Vec3[] samples = new Vec3[5];
-    private static SpellBoltEntity bolt, impactTimer, around, blocked;
+    private static SpellBoltEntity bolt, impactTimer, around, blocked, returningBolt;
     private static long began;
     private static UUID linkedCast, chainCast;
     private static boolean checkedRebound, checkedImpact, checkedResume;
@@ -211,6 +211,13 @@ public final class SpellServerCheck {
         for (int y = 5; y <= 7; y++) for (int z = -1; z <= 1; z++) {
             level.setBlockAndUpdate(wall.offset(0, y, z), Blocks.STONE.defaultBlockState());
         }
+        returnBlock = wall.offset(0, 9, 3);
+        require(level.getBlockState(returnBlock).isAir(), "return path needs to begin clear");
+        var back = SpellParser.parse("FLIGHT VELOCITY(10) TIMER(3) RETRACE TIMER(6)");
+        returningBolt = SpellBoltEntity.create(level, back, player.getUUID(), UUID.randomUUID(), null,
+            start.add(0, 9, 3), new Vec3(1, 0, 0), 1);
+        require(level.addFreshEntity(returningBolt), "return bolt spawn");
+        SpellExecutor.begin(back, returningBolt.context(SpellPhase.MANIFESTATION));
         around = navigator(3);
         blocked = navigator(6);
         require(apply("ROCK", around.context(SpellPhase.MANIFESTATION)
@@ -322,6 +329,9 @@ public final class SpellServerCheck {
                 }
             }
             if (ticks == 3) {
+                require((returningBolt.appearance() & ManifestationAppearance.RETRACING) != 0,
+                    "bolt must be on its way back before placing a wall");
+                level.setBlockAndUpdate(returnBlock, Blocks.STONE.defaultBlockState());
                 require(blocked.isRemoved() && blocked.impactSpent(), "sealed wall bypassed");
                 require(!around.isRemoved() && Math.abs(around.getZ() - start.z) > 1
                     && (around.appearance() & ManifestationAppearance.DETOUR) != 0, "bolt missed detour");
@@ -349,6 +359,11 @@ public final class SpellServerCheck {
                 require(cast.manaCost() == 36 && Math.abs(debit - 36) < 1.0e-6, "upkeep must be paid per child");
             }
             if (ticks == 6) {
+                require(returningBolt.impactSpent() && returningBolt.isRemoved()
+                    && DelayedSpellRuntime.continuationCount(level, returningBolt.castId()) == 0,
+                    "return crossed a fresh wall or left pending work");
+                level.setBlockAndUpdate(returnBlock, Blocks.AIR.defaultBlockState());
+                RealityUnfolded.LOGGER.info("[RU SERVER TEST] A new obstacle interrupted the returning bolt");
                 require(siblings.stream().allMatch(o -> o.position().distanceTo(meeting) < 1.e-6
                     && o.getDeltaMovement().lengthSqr() == 0
                     && (o.appearance() & ManifestationAppearance.CONVERGING) == 0), "missed convergence");

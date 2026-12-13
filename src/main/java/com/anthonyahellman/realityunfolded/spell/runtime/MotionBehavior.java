@@ -71,7 +71,7 @@ public final class MotionBehavior {
         double along = motion.y * sign;
         if (sign == 0 || along >= 0.30D) return motion;
         double delta = Math.min(0.045D, 0.30D - along);
-        return new Vec3(motion.x, motion.y + sign * delta, motion.z);
+        return boundedVector(new Vec3(motion.x, motion.y + sign * delta, motion.z));
     }
 
     /** Suspend vertical drift on activation; later explicit motion may still move the subject. */
