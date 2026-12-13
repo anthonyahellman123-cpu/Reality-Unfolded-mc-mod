@@ -18,6 +18,11 @@ public final class WordRegistry {
         new EnumMap<>(SpellWordId.class);
 
     static {
+        register(SpellWordId.VELOCITY, new VelocityWord(), "Velocity", "⇢", "MOTION",
+            "Read velocity or copy a target's motion to a form. A number sets speed in tenths per tick.",
+            new SpellWordPresentation.ParameterSpec(-1, 40, -1, 1, "× 0.1 b/t"));
+        register(SpellWordId.RETRACE, new RetraceWord(), "Retrace", "↶", "MOTION",
+            "Return along this form's own recorded path. New obstacles can interrupt the return.");
         register(SpellWordId.CHAIN, new ChainWord(), "Chain", "↝", "FLOW",
             "Run the following words on distinct nearby matches. The first target counts.", CHAIN_TARGETS);
         register(SpellWordId.FLIGHT, new TravelWord(), "Flight", "↗", "MOTION",

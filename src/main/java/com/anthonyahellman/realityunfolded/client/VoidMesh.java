@@ -92,6 +92,18 @@ public final class VoidMesh {
             diamond(out, 0, 0, .047, .115, IRIS);
             diamond(out, 0, 0, .10, .032, SILVER);
         }
+        if ((flags & RETRACING) != 0) {
+            // Two opposed trails rotate backward inside the status rings.
+            for (int i = 0; i < 2; i++) {
+                double a = i * PI - ticks * .16;
+                for (int j = 0; j < 3; j++) {
+                    double angle = a + j * .18;
+                    double size = .028 - .006 * j;
+                    diamond(out, (r - .033) * cos(angle), (r - .033) * sin(angle), size, size,
+                        j == 0 ? PALE : IRIS);
+                }
+            }
+        }
         if ((flags & SUSTAINED) != 0) {
             double ring = r + .025 * sin(ticks * .21);
             arc(out, ring, .012, ticks * .04, TAU, 0, 32, PALE, 142);

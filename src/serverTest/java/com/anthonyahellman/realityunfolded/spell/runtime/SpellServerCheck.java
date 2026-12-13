@@ -38,7 +38,8 @@ public final class SpellServerCheck {
     private static BlockPos wall, veto;
     private static int vetoCount;
     private static Vec3 start;
-    private static SpellOrbEntity moving, held;
+    private static SpellOrbEntity moving, held, reverse;
+    private static final Vec3[] samples = new Vec3[5];
     private static SpellBoltEntity bolt, impactTimer;
     private static long began;
     private static UUID linkedCast, chainCast;
@@ -106,6 +107,14 @@ public final class SpellServerCheck {
         target.setPos(start.add(1, 0, 3));
         target.setNoAi(true);
         require(level.addFreshEntity(target), "test target spawn");
+        var copy = orb(SpellParser.parse("FLIGHT"), -2);
+        var source = copy.context(SpellPhase.MANIFESTATION).withEntityTarget(target);
+        target.setDeltaMovement(new Vec3(0, .2, -.3));
+        apply("VELOCITY", source);
+        require(copy.getDeltaMovement().equals(target.getDeltaMovement()), "target velocity copy");
+        apply("VELOCITY(0)", source);
+        require(copy.getDeltaMovement().lengthSqr() == 0, "explicit zero should stop");
+        copy.discard();
         var query = apply("HOSTILE", apply("ENTITY", base));
         var found = apply("DETECT", query);
         require(found.condition() && apply("NEAREST", found).entityTarget() == target, "filtered detection");
@@ -187,6 +196,8 @@ public final class SpellServerCheck {
     }
 
     private static void flightChecks() throws Exception {
+        reverse = orb(SpellParser.parse("FLIGHT VELOCITY(4) RISE TIMER(4) RETRACE TIMER(6)"), -5);
+        samples[0] = reverse.position();
         var movingProgram = SpellParser.parse("RISE TIMER(4) SINK TIMER(6)");
         moving = orb(movingProgram, 2);
         var heldProgram = SpellParser.parse("DELAY(4) RELEASE RISE TIMER(6)");
@@ -221,6 +232,22 @@ public final class SpellServerCheck {
         if (level == null || event.level != level || event.phase != TickEvent.Phase.END) return;
         long ticks = level.getGameTime() - began;
         try {
+            if (ticks > 0 && ticks <= 4) {
+                samples[(int) ticks] = reverse.position();
+                require(Math.abs(reverse.getX() - start.x - .4 * ticks) < 1.e-6, "velocity set at " + ticks);
+            }
+            if (ticks == 4) {
+                require((reverse.appearance() & ManifestationAppearance.RETRACING) != 0, "reverse cue missing");
+                require(samples[4].y - samples[3].y > samples[1].y - samples[0].y, "test path must curve");
+            }
+            if (ticks > 4 && ticks <= 8) {
+                require(reverse.position().distanceTo(samples[8 - (int) ticks]) < 1.e-6, "skipped turn at " + ticks);
+                if (ticks == 8) {
+                    require(reverse.getDeltaMovement().lengthSqr() == 0, "did not stop at return");
+                    require((reverse.appearance() & ManifestationAppearance.RETRACING) == 0, "stuck returning");
+                    RealityUnfolded.LOGGER.info("[RU SERVER TEST] Velocity, curved return and stop passed");
+                }
+            }
             if (ticks == 3) {
                 require(moving.getX() > start.x && moving.getY() > start.y, "timer should travel");
                 require(Math.abs(held.getX() - start.x) < 1.0e-6, "delay drifted");
@@ -262,7 +289,7 @@ public final class SpellServerCheck {
                 require(checkedRebound && checkedImpact && checkedResume, "missed an earlier test phase");
                 require(DelayedSpellRuntime.continuationCount(level, impactTimer.castId()) == 0,
                     "impact child did not expire");
-                require(moving.isRemoved() && held.isRemoved(), "terminal timer expiry");
+                require(reverse.isRemoved() && moving.isRemoved() && held.isRemoved(), "terminal timer expiry");
                 require(DelayedSpellRuntime.continuationCount(level, moving.castId()) == 0, "queue cleanup");
                 var server = level.getServer();
                 level.setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());

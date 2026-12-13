@@ -10,6 +10,7 @@ import com.anthonyahellman.realityunfolded.spell.runtime.DelayedSpellRuntime;
 import com.anthonyahellman.realityunfolded.spell.runtime.ManifestationLifetime;
 import com.anthonyahellman.realityunfolded.spell.runtime.SustainClock;
 import com.anthonyahellman.realityunfolded.spell.runtime.MotionBehavior;
+import com.anthonyahellman.realityunfolded.spell.runtime.TravelPath;
 import com.anthonyahellman.realityunfolded.mana.ManaData;
 import com.anthonyahellman.realityunfolded.network.ModNetwork;
 import net.minecraft.core.BlockPos;
@@ -59,6 +60,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     private boolean homing;
     private boolean redirected;
     private boolean flight;
+    @Nullable private TravelPath path;
     private boolean bouncing;
     @Nullable private Vec3 postContactMotion;
     private boolean legacyHomeFallback;
@@ -84,6 +86,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
                                     @Nullable UUID parent, Vec3 position, Vec3 direction,
                                     double power, double speed) {
         program = spellProgram;
+        if (program.needsHistory()) path = new TravelPath();
         casterId = caster;
         castId = cast;
         parentManifestationId = parent;
@@ -103,7 +106,9 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     }
 
     private void syncAppearance() {
-        entityData.set(APPEARANCE, ManifestationAppearance.flags(delayed, timerPending, sustain.active(), flight));
+        int flags = ManifestationAppearance.flags(delayed, timerPending, sustain.active(), flight);
+        if (path != null && path.returning()) flags |= ManifestationAppearance.RETRACING;
+        entityData.set(APPEARANCE, (byte) flags);
     }
 
     @Override
@@ -130,7 +135,13 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
                 return;
             }
         }
-        if (!level().isClientSide() && !delayed) {
+        Vec3 start = position();
+        boolean reverse = !delayed && path != null && path.returning();
+        if (reverse) {
+            Vec3 step = path.step(start);
+            setDeltaMovement(step != null ? step : Vec3.ZERO);
+            hasImpulse = true;
+        } else if (!level().isClientSide() && !delayed) {
             if (homing) steerTowardTarget();
             if (verticalTravel != 0 && level().getBlockState(blockPosition())
                 .getCollisionShape(level(), blockPosition()).isEmpty()) {
@@ -147,13 +158,21 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         Vec3 beforeDrag = getDeltaMovement();
         super.tick();
         if (isRemoved()) return;
+        if (path != null && !delayed) {
+            if (!reverse) path.record(start, position());
+            else if (!path.returning()) {
+                if (postContactMotion == null) setDeltaMovement(Vec3.ZERO);
+                syncAppearance();
+                hasImpulse = true;
+            }
+        }
         if (postContactMotion != null) {
             // Vanilla advances a throwable after onHit. Start the reflected segment next tick
             // so the remainder can never jump straight through an adjacent wall.
             setDeltaMovement(postContactMotion);
             postContactMotion = null;
             hasImpulse = true;
-        } else if (maintain && !delayed && !impactSpent) {
+        } else if (maintain && !reverse && !delayed && !impactSpent) {
             setDeltaMovement(MotionBehavior.maintainFlight(beforeDrag, getDeltaMovement()));
         }
         if (level().isClientSide()) {
@@ -189,6 +208,12 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         homing = true;
         homingTargetId = target == null ? null : target.getUUID();
         legacyHomeFallback = allowLegacyFallback;
+    }
+
+    public final boolean beginRetrace() {
+        if (path == null || isRemoved() || impactSpent || !path.begin()) return false;
+        syncAppearance();
+        return true;
     }
 
     public final void enableFlight() {
@@ -380,6 +405,10 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         SpellExecutionContext impact = context(SpellPhase.IMPACT).atImpact(result.getLocation(), target, block, face);
         SpellDebug.impact(impact);
         Vec3 hit = result.getLocation();
+        if (path != null && path.returning()) {
+            path.cancel();
+            syncAppearance();
+        }
         boolean reflect = bouncing && face != null;
         if (reflect) {
             Vec3 normal = Vec3.atLowerCornerOf(face.getNormal());
@@ -428,6 +457,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     @Override
     protected void addAdditionalSaveData(CompoundTag tag) {
         if (program != null) tag.put("program", program.save());
+        if (path != null) path.save(tag);
         if (casterId != null) tag.putUUID("caster", casterId);
         if (castId != null) tag.putUUID("cast", castId);
         tag.putUUID("manifestation", manifestationId);
@@ -458,6 +488,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     @Override
     protected void readAdditionalSaveData(CompoundTag tag) {
         if (tag.contains("program")) program = SpellProgram.load(tag.getCompound("program"));
+        path = program != null && program.needsHistory() ? TravelPath.load(tag) : null;
         if (tag.hasUUID("caster")) casterId = tag.getUUID("caster");
         if (tag.hasUUID("cast")) castId = tag.getUUID("cast");
         if (tag.hasUUID("manifestation")) manifestationId = tag.getUUID("manifestation");

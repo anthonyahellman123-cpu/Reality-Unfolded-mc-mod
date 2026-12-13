@@ -20,7 +20,7 @@ class VoidMeshTest {
 
     @Test void geometryIsFiniteBoundedAndQuadAlignedForAllStates() {
         for (boolean orb : List.of(false, true)) {
-            for (int flags = 0; flags < 8; flags++) {
+            for (int flags = 0; flags < 32; flags++) {
                 for (double t : List.of(0.0, 7.5, 29.25, 2000000.0)) {
                     var points = sample(orb, t, flags);
                     assertEquals(0, points.size() % 4);

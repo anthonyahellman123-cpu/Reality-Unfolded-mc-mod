@@ -21,6 +21,13 @@ public record SpellWordPresentation(
         forces = Set.copyOf(forces);
     }
 
+    public String parameterLabel(int value) {
+        if (id == SpellWordId.VELOCITY) {
+            return value < 0 ? "Read / copy" : (value / 10.0) + " blocks/tick";
+        }
+        return value + " " + parameter.unit();
+    }
+
     public boolean hasPlayerParameter() {
         return parameter != null;
     }

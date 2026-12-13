@@ -9,6 +9,17 @@ public final class MotionBehavior {
     private static final int MAX_TREND = 4;
     private static final double SPEED_FACTOR = 1.08D;
 
+    public static Vec3 boundedVector(Vec3 velocity) {
+        double speed = velocity.length();
+        if (!Double.isFinite(speed)) return Vec3.ZERO;
+        return speed > MAX_SPEED ? velocity.scale(MAX_SPEED / speed) : velocity;
+    }
+
+    public static Vec3 withSpeed(Vec3 direction, double speed) {
+        if (!Double.isFinite(speed) || speed <= 0 || !Double.isFinite(direction.lengthSqr())) return Vec3.ZERO;
+        return direction.normalize().scale(Math.min(MAX_SPEED, speed));
+    }
+
     public static int boundedTrend(int value) {
         return Math.max(-MAX_TREND, Math.min(MAX_TREND, value));
     }

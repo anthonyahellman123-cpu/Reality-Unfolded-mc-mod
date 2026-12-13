@@ -62,6 +62,7 @@ public final class SpellProgramAnalysis {
 
     private static String sourceToken(SpellNode node) {
         if (node.word() == SpellWordId.SPLIT && node.integerArgument() == 2) return "SPLIT";
+        if (node.word() == SpellWordId.VELOCITY && node.integerArgument() == 0) return "VELOCITY(0)";
         if (node.integerArgument() > 0) return node.word().name() + "(" + node.integerArgument() + ")";
         return node.word().name();
     }

@@ -71,6 +71,7 @@ public final class VisualSpellDraft {
     public record GlyphNode(SpellWordId word, int integerArgument) {
         public String sourceToken() {
             if (word == SpellWordId.SPLIT && integerArgument == 2) return "SPLIT";
+            if (word == SpellWordId.VELOCITY && integerArgument == 0) return "VELOCITY(0)";
             return integerArgument > 0 ? word.name() + "(" + integerArgument + ")" : word.name();
         }
     }

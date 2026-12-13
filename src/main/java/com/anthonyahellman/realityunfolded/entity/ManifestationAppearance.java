@@ -7,6 +7,7 @@ public final class ManifestationAppearance {
     public static final int SUSTAINED = 4;
 
     public static final int FLIGHT = 8;
+    public static final int RETRACING = 16;
 
     private ManifestationAppearance() {}
 

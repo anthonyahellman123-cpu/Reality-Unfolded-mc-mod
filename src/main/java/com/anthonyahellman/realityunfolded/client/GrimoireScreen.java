@@ -489,7 +489,7 @@ public final class GrimoireScreen extends Screen {
             SpellWordPresentation presentation = WordRegistry.presentation(node.word());
             graphics.drawString(font, presentation.glyph() + " " + trim(presentation.displayName(), w - 20),
                 x + 7, y + 7, 0xFFF3ECFF, false);
-            String detail = node.legacyTargeting() ? "Legacy targeting" : presentation.hasPlayerParameter() ? node.integerArgument() + " " + presentation.parameter().unit()
+            String detail = node.legacyTargeting() ? "Legacy targeting" : presentation.hasPlayerParameter() ? presentation.parameterLabel(node.integerArgument())
                 : presentation.subcategory();
             graphics.drawString(font, trim(detail, w - 16), x + 7, y + 20, 0xFFB7A5CE, false);
             Point input = inputPoint(node);
@@ -544,7 +544,7 @@ public final class GrimoireScreen extends Screen {
             textX, y, node.id() == graph.rootId() ? 0xFFFFCC67 : 0xFF9D8BAB, false);
         y += 14;
         if (word.hasPlayerParameter()) {
-            String parameter = node.integerArgument() + " " + word.parameter().unit();
+            String parameter = word.parameterLabel(node.integerArgument());
             graphics.drawString(font, "PARAMETER: " + parameter, textX, y, 0xFFE4D5F7, false);
             y += 14;
         }
