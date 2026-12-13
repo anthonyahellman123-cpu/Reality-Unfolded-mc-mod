@@ -1,152 +1,70 @@
-# Reality Unfolded — Stage 2 Smart Spell Foundation
+# Reality Unfolded
 
-Forge 1.20.1 proof of concept for an order-sensitive magical programming language.
-This build implements independent words and a generic resumable runtime. It does
-not contain hardcoded spell classes.
+**Spell Paths · private playtest 0.7.2** · Minecraft 1.20.1 · Forge 47.3.0 · Java 17
 
-## Player-facing vocabulary
+Build a spell from independent words, save it in a player-owned Grimoire slot and cast it with the Void Caster Gauntlet. The server runs the same instructions for the visual graph and the command interface.
 
-- Manifestations: `BOLT`, `ORB`
-- Context: `SELF`, `ENTITY`, `PLAYER`, `NEAREST`, `HOSTILE`, `TOUCH`
-- Logic: `SENSE`, `IF`, `NOT`
-- Flow: `IMPACT`, `SPLIT`, `LINK`, `DELAY`, `RELEASE`
-- Motion: `HOME`, `ACCELERATE`, `GRAVITY`, `ANTI_GRAVITY`
-- Effects/world: `BREAK`, `IGNITE`, `EXPLOSION`, `AMPLIFY`
+[Spell Paths playtest guide](docs/spell-paths-playtest.md) · [Saved spell migration](docs/language-migration.md) · [Design rules](docs/canonical-rules.md)
 
-All 24 words are registered through the same runtime and presentation registry.
-The glyph browser pages through that registry, so none of these words require raw
-source typing. `DELAY` exposes a bounded tick parameter in the current visual
-editor.
+## First spell
 
-## Player workflow
-
-Obtain the Grimoire programmer and Void Caster Gauntlet from the Tools & Utilities
-creative tab or with:
+Use matching builds on the client and server. Protocol 11 carries the new targeting and presentation state. Get both items from Tools & Utilities in creative mode or use these commands with permission.
 
 ```text
 /give @s reality_unfolded:grimoire
 /give @s reality_unfolded:void_caster_gauntlet
 ```
 
-- Right-click the Grimoire to open the eight-slot visual Spellcraft programmer.
-- Click registered glyphs to append them to the current spell. Select a placed
-  glyph to move or remove it; no raw spell source is required.
-- Name the spell, validate it, and use `Save + Select` to make it active.
-- Close Spellcraft, hold the Void Caster Gauntlet, and right-click to cast the
-  active spell through normal gameplay.
+1. Right-click the Grimoire. Choose one of your eight slots and name the spell.
+2. Drag **Orb**, **Flight**, **Velocity**, **Rise**, **Timer**, **Retrace** and another **Timer** onto the canvas. Connect the output of each glyph to the next input. Set Orb as the root.
+3. Set Velocity to 0.7 blocks per tick and both timers to 16 ticks. Shift-click a timer button for one-tick steps.
+4. Choose **Save + Active**. Close the book, face level ground with open space above it and right-click with the gauntlet. The orb should climb, retrace the same curve and disappear.
 
-Spell slots belong to persistent player data, not the physical ItemStack. The
-client UI only proposes edits; the server validates and stores them before
-returning an authoritative snapshot.
+The server validates each save. The book accesses your knowledge, so swapping physical books leaves the player’s spells intact.
 
-Acceptance-path visual sequence:
+## All 50 registered words
+
+| Category | Words |
+| --- | --- |
+| Manifestation | `BOLT`, `ORB` |
+| Context | `CASTER`, `SELF`, `OTHER`, `ENTITY`, `PLAYER`, `HOSTILE`, `NEAREST`, `POSITION`, `TOUCH` |
+| Logic | `SENSE`, `DETECT`, `IF`, `NOT`, `AIR`, `LAND`, `ORE`, `ROCK` |
+| Flow | `IMPACT`, `SPLIT`, `CHAIN`, `LINK`, `DELAY`, `RELEASE`, `TIMER`, `SUSTAIN` |
+| Motion | `HOME`, `REDIRECT`, `VELOCITY`, `ACCELERATE`, `DECELERATE`, `FLIGHT`, `BOUNCE`, `AVOID_WALLS`, `RETRACE`, `CONVERGE`, `GRAVITY`, `ANTI_GRAVITY`, `FLOAT`, `RISE`, `SINK`, `BLAST`, `VACUUM` |
+| Effect | `IGNITE`, `EXPLOSION` |
+| World | `BREAK`, `MINE` |
+| Modifier | `AMPLIFY`, `DAMPEN` |
+
+`CASTER` selects the player. `SELF` selects the current manifestation. A new `ENTITY` or `PLAYER` query can find the caster. Add `OTHER` to exclude them. For homing toward the nearest other living entity, try `OTHER BOLT HOME`. New bare `HOME` needs a target or query to steer.
+
+## Developer commands
+
+Permission level 2 is required. Spaces and arrows separate words. These examples use the same programs as the Grimoire.
 
 ```text
-Name: Fuck That Guy
-BOLT → HOME → IMPACT → IGNITE
-```
-
-Validation, saving, selection, and casting are server-authoritative. There is no
-GUI cast button: the gauntlet delegates the selected player-owned source to the
-same `SpellCastService` used by `/ru cast`.
-
-## Developer interface
-
-Commands require permission level 2.
-
-```text
-/ru cast <ordered words>
-/ru inspect <ordered words>
-/ru links
+/ru inspect ORB FLIGHT VELOCITY(7) RISE TIMER(16) RETRACE TIMER(16)
+/ru cast ORB FLIGHT VELOCITY(7) RISE TIMER(16) RETRACE TIMER(16)
+/ru cast OTHER ENTITY HOSTILE CHAIN(3) ORB VELOCITY(0) TIMER(40)
+/ru cast ORB FLIGHT VELOCITY(4) SPLIT(4) TIMER(28) CONVERGE TIMER(14)
+/ru cast BOLT FLIGHT VELOCITY(5) AVOID_WALLS TIMER(24)
+/ru cast TOUCH ROCK IF POSITION ORB VELOCITY(0) ANTI_GRAVITY TIMER(18)
 /ru examples
+/ru trace
+/ru mana
+/ru links
 ```
 
-Both spaces and arrows are accepted as separators:
+## Runtime notes
 
-```text
-/ru cast BOLT -> HOME -> IMPACT -> IGNITE
-/ru cast BOLT SPLIT SPLIT LINK IMPACT IGNITE
-```
+- Queries and conditions are local to an execution branch. The visual graph exposes both `IF` outputs. Text routes the false edge to the end.
+- `DELAY` holds a form still. `TIMER` allows travel. Both preserve the form for the paid duration. A terminal timer discards its form. `SUSTAIN` draws ongoing mana.
+- `IMPACT` arms a continuation on a bolt. An orb is a persistent form without impact behavior. `LINK` uses a shared server relationship keyed by cast and graph node.
+- `SPLIT` on a form replaces it with two siblings by default. Each runs the following words. The Grimoire and text both allow 2–16 children. `CHAIN` instead runs the suffix at distinct living recipients.
+- Power modifiers still use postfix syntax in this prototype. `EXPLOSION AMPLIFY` doubles damage power at a fixed radius. Full downstream modifier semantics remain open.
+- Current safeguards include 64 nodes per canvas, an estimated 64 manifestations per traversal, 256 nodes per synchronous execution scope and 32 nested resumes. The scheduler permits 32 queued continuations per cast, 256 per level and up to 32 dispatches per level tick. These bounds are provisional.
 
-`AMPLIFY` is a postfix modifier. For example, `EXPLOSION AMPLIFY` doubles the
-explosion's damage power while its effect radius remains fixed.
+## Verification and scope
 
-## Smart-spell runtime
+Use Java 17 and `./gradlew test build`. The [build workflow](.github/workflows/build.yml) also runs an opt-in dedicated-server fixture in a separate disposable world and checks that the fixture stays out of the packaged mod. See the [0.7.2 checkpoint](docs/spell-paths-playtest.md) for its coverage and remaining playtests.
 
-- `SpellProgram` is a serializable directed node graph. `IF` now compiles a
-  genuine true edge and false terminal edge. The current visual projection marks
-  this as `T↓ / F END`; an explicit ELSE editor is intentionally deferred.
-- Each word is independently registered through `WordRegistry` and receives a
-  branch-local `SpellExecutionContext`. It carries the caster, target/query,
-  condition, current manifestation, continuation boundary, and cast lineage;
-  active state is never stored in global mutable "current spell" fields.
-- `ENTITY` and `PLAYER` establish candidate queries. `HOSTILE` refines the query
-  before `NEAREST` resolves it. `PLAYER` excludes the caster; `SELF` names the
-  caster explicitly.
-- `SENSE` asks whether the following context query is currently true. `NOT`
-  negates that result and `IF` selects a graph edge server-side.
-- `TOUCH` uses the player's Forge block/entity reach attributes. It cannot reuse
-  the cast service's longer debug aim trace, so unreachable targets resolve false.
-- `IMPACT` suspends the current branch and stores downstream node IDs on the
-  manifestation. Collision resumes those nodes in an impact context.
-- `DELAY(n)` stores a bounded server-owned continuation and resumes it once after
-  `n` ticks. `RELEASE` currently consumes that resumed delay boundary; it does not
-  imply the future CHARGE system.
-- `SPLIT` replaces every compatible manifestation with two server-side child
-  manifestations. Repeating the glyph doubles the set: 1→2→4. Legacy
-  developer input `SPLIT(n)` remains accepted, and validation caps a program at
-  an estimated 64 manifestations.
-- `HOME` consumes an explicitly resolved entity target, or resolves the nearest
-  candidate from an existing filtered query, and installs continuous server-side
-  steering. Only truly bare legacy `HOME` retains the Stage-2 nearest-living-target
-  fallback for compatibility; guidance never guarantees impact.
-- `ACCELERATE` composes multiplicatively up to a runtime speed cap. `GRAVITY` and
-  `ANTI_GRAVITY` apply continuous downward/upward influence.
-- `ORB` is a distinct persistent, non-impacting manifestation entity. It supports
-  generic `SPLIT`, `LINK`, motion, and gravity operations without conversion to a
-  bolt.
-- `LINK` registers manifestations in a server runtime relationship keyed by cast
-  and graph node. `/ru links` exposes live relationship/member counts.
-- Manifestations serialize their program, cast lineage, power, homing state, and
-  impact continuations to NBT.
-
-## Smart-spell examples
-
-```text
-/ru cast BOLT
-/ru cast BOLT IMPACT IGNITE
-/ru cast BOLT IMPACT EXPLOSION
-/ru cast BOLT IMPACT EXPLOSION AMPLIFY
-/ru cast BREAK
-/ru cast BOLT HOME IMPACT IGNITE
-/ru cast BOLT SPLIT IMPACT IGNITE
-/ru cast BOLT SPLIT SPLIT HOME IMPACT IGNITE
-/ru cast BOLT SPLIT LINK IMPACT IGNITE
-/ru cast ENTITY HOSTILE NEAREST BOLT HOME IMPACT IGNITE
-/ru cast SENSE ENTITY HOSTILE IF BOLT HOME IMPACT IGNITE
-/ru cast BOLT DELAY(20) RELEASE ACCELERATE IMPACT IGNITE
-/ru cast BOLT ACCELERATE GRAVITY IMPACT IGNITE
-/ru cast ORB SPLIT LINK
-/ru cast ORB ANTI_GRAVITY LINK
-```
-
-The log prefix `[RU SPELL]` exposes cast IDs, executed nodes, context, child
-creation, impacts, link lifecycle, validation failures, and termination.
-
-## POC runtime guardrails
-
-- Query radius: 32 blocks; at most 64 candidate entities are inspected.
-- Estimated manifestations: 64 per validated program; legacy `SPLIT(n)` accepts
-  2–16 children while the glyph remains parameterless ×2.
-- Delay: 1–200 ticks, at most 32 queued continuations per cast and 256 per level.
-- Executor: 256 nodes per resume; visual draft: 32 glyphs.
-- Bolt lifetime: 120 ticks; persistent ORB lifetime: 600 ticks; manifestation
-  speed cap: 4 blocks/tick.
-
-These are multiplayer POC engineering limits, not lore or permanent balance.
-
-## Scope boundary
-
-No progression, Domains, Void Embalming, Soul Curses, mana/AP system, SCAN,
-CHARGE, final Spellcraft redesign, functions/macros, or final VFX are part of
-this proof of concept.
+The current implementation includes mana, physical forms, programmable branches, saved graphs and client visuals. The open-book interface, general functions and macros, progression, Domains and restart-safe continuation storage remain future work. Earlier [Void Motion notes](docs/void-motion-playtest.md) document the previous build.

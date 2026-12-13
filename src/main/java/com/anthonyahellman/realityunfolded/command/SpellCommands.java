@@ -128,7 +128,11 @@ public final class SpellCommands {
         source.sendSuccess(() -> Component.literal("[RU] /ru trace"), false);
         source.sendSuccess(() -> Component.literal("[RU] /ru cast OTHER BOLT HOME IMPACT IGNITE"), false);
         source.sendSuccess(() -> Component.literal("[RU] /ru cast OTHER BOLT SPLIT SPLIT HOME IMPACT IGNITE"), false);
-        source.sendSuccess(() -> Component.literal("[RU] Legacy developer input SPLIT(n) remains accepted."), false);
+        source.sendSuccess(() -> Component.literal("[RU] /ru cast OTHER ENTITY HOSTILE CHAIN(3) ORB VELOCITY(0) TIMER(40)"), false);
+        source.sendSuccess(() -> Component.literal("[RU] /ru cast ORB FLIGHT VELOCITY(7) RISE TIMER(16) RETRACE TIMER(16)"), false);
+        source.sendSuccess(() -> Component.literal("[RU] /ru cast ORB FLIGHT VELOCITY(4) SPLIT(4) TIMER(28) CONVERGE TIMER(14)"), false);
+        source.sendSuccess(() -> Component.literal("[RU] /ru cast BOLT FLIGHT VELOCITY(5) AVOID_WALLS TIMER(24)"), false);
+        source.sendSuccess(() -> Component.literal("[RU] /ru cast TOUCH ROCK IF POSITION ORB VELOCITY(0) ANTI_GRAVITY TIMER(18)"), false);
         return 1;
     }
 }
