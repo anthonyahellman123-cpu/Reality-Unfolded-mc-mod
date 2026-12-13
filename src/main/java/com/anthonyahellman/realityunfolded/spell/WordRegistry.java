@@ -18,6 +18,8 @@ public final class WordRegistry {
         new EnumMap<>(SpellWordId.class);
 
     static {
+        register(SpellWordId.CONVERGE, new ConvergeWord(), "Converge", "◎", "MOTION",
+            "Guide forms reaching this word together to a selected point or their shared center.");
         register(SpellWordId.VELOCITY, new VelocityWord(), "Velocity", "⇢", "MOTION",
             "Read velocity or copy a target's motion to a form. A number sets speed in tenths per tick.",
             new SpellWordPresentation.ParameterSpec(-1, 40, -1, 1, "× 0.1 b/t"));

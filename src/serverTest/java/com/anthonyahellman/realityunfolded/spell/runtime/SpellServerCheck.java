@@ -39,6 +39,9 @@ public final class SpellServerCheck {
     private static int vetoCount;
     private static Vec3 start;
     private static SpellOrbEntity moving, held, reverse;
+    private static java.util.List<SpellOrbEntity> siblings;
+    private static SpellOrbEntity independent;
+    private static Vec3 meeting;
     private static final Vec3[] samples = new Vec3[5];
     private static SpellBoltEntity bolt, impactTimer;
     private static long began;
@@ -198,6 +201,11 @@ public final class SpellServerCheck {
     }
 
     private static void flightChecks() throws Exception {
+        var group = orb(SpellParser.parse("FLIGHT VELOCITY(5) SPLIT(3) TIMER(3) CONVERGE TIMER(5)"), 6);
+        siblings = level.getEntitiesOfClass(SpellOrbEntity.class, new AABB(wall).inflate(10),
+            orb -> !orb.isRemoved() && group.castId().equals(orb.castId()));
+        require(siblings.size() == 3, "convergence needs three real split children");
+        independent = orb(SpellParser.parse("FLIGHT VELOCITY(5) FLIGHT TIMER(3) CONVERGE TIMER(5)"), -3);
         reverse = orb(SpellParser.parse("FLIGHT VELOCITY(4) RISE TIMER(4) RETRACE TIMER(6)"), -5);
         samples[0] = reverse.position();
         var movingProgram = SpellParser.parse("RISE TIMER(4) SINK TIMER(6)");
@@ -251,6 +259,11 @@ public final class SpellServerCheck {
                 }
             }
             if (ticks == 3) {
+                require(siblings.stream().allMatch(o -> (o.appearance() & ManifestationAppearance.CONVERGING) != 0),
+                    "split children did not join");
+                require((independent.appearance() & ManifestationAppearance.CONVERGING) == 0, "mixed two casts");
+                meeting = siblings.stream().map(o -> o.position()).reduce(Vec3.ZERO, Vec3::add).scale(1.0 / 3);
+                require(siblings.stream().anyMatch(o -> o.position().distanceTo(meeting) > .1), "no spread");
                 require(moving.getX() > start.x && moving.getY() > start.y, "timer should travel");
                 require(Math.abs(held.getX() - start.x) < 1.0e-6, "delay drifted");
                 require(!bolt.isRemoved() && bolt.getDeltaMovement().x < 0 && bolt.getX() < wall.getX(), "rebound");
@@ -269,6 +282,13 @@ public final class SpellServerCheck {
                 double debit = before - ManaData.get(player).current();
                 require(cast.manaCost() == 36 && Math.abs(debit - 36) < 1.0e-6, "upkeep must be paid per child");
             }
+            if (ticks == 6) {
+                require(siblings.stream().allMatch(o -> o.position().distanceTo(meeting) < 1.e-6
+                    && o.getDeltaMovement().lengthSqr() == 0
+                    && (o.appearance() & ManifestationAppearance.CONVERGING) == 0), "missed convergence");
+                require(independent.getX() > start.x + 2.9, "other cast pulled into group");
+                RealityUnfolded.LOGGER.info("[RU SERVER TEST] Three timed split children converged in isolation");
+            }
             if (ticks == 7) {
                 require(DelayedSpellRuntime.continuationCount(level, chainCast) == 0, "chain timers did not expire");
                 require(impactTimer.isRemoved(), "spent bolt survived its impact timer");
@@ -277,6 +297,7 @@ public final class SpellServerCheck {
                 checkedImpact = true;
             }
             if (ticks == 9) {
+                require(independent.isRemoved() && siblings.stream().allMatch(o -> o.isRemoved()), "group survived");
                 require(moving.getDeltaMovement().y < 0, "timed sink");
                 require(held.getDeltaMovement().y > 0, "delay release");
                 require(held.appearance() == ManifestationAppearance.TIMED, "timer follows hold");

@@ -11,6 +11,7 @@ import com.anthonyahellman.realityunfolded.spell.runtime.ManifestationLifetime;
 import com.anthonyahellman.realityunfolded.spell.runtime.SustainClock;
 import com.anthonyahellman.realityunfolded.spell.runtime.MotionBehavior;
 import com.anthonyahellman.realityunfolded.spell.runtime.TravelPath;
+import com.anthonyahellman.realityunfolded.spell.runtime.Convergence;
 import com.anthonyahellman.realityunfolded.mana.ManaData;
 import com.anthonyahellman.realityunfolded.network.ModNetwork;
 import net.minecraft.core.BlockPos;
@@ -61,6 +62,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     private boolean redirected;
     private boolean flight;
     @Nullable private TravelPath path;
+    @Nullable private Convergence route;
     private boolean bouncing;
     @Nullable private Vec3 postContactMotion;
     private boolean legacyHomeFallback;
@@ -108,6 +110,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     private void syncAppearance() {
         int flags = ManifestationAppearance.flags(delayed, timerPending, sustain.active(), flight);
         if (path != null && path.returning()) flags |= ManifestationAppearance.RETRACING;
+        if (route != null) flags |= ManifestationAppearance.CONVERGING;
         entityData.set(APPEARANCE, (byte) flags);
     }
 
@@ -137,10 +140,20 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         }
         Vec3 start = position();
         boolean reverse = !delayed && path != null && path.returning();
+        boolean guided = !delayed && !reverse && route != null;
         if (reverse) {
             Vec3 step = path.step(start);
             setDeltaMovement(step != null ? step : Vec3.ZERO);
             hasImpulse = true;
+        } else if (guided) {
+            Vec3 step = route.step(start);
+            if (step == null) {
+                route = null;
+                syncAppearance();
+            } else {
+                setDeltaMovement(step);
+                hasImpulse = true;
+            }
         } else if (!level().isClientSide() && !delayed) {
             if (homing) steerTowardTarget();
             if (verticalTravel != 0 && level().getBlockState(blockPosition())
@@ -158,6 +171,11 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         Vec3 beforeDrag = getDeltaMovement();
         super.tick();
         if (isRemoved()) return;
+        if (guided && route != null && (route = route.next()) == null) {
+            setDeltaMovement(Vec3.ZERO);
+            hasImpulse = true;
+            syncAppearance();
+        }
         if (path != null && !delayed) {
             if (!reverse) path.record(start, position());
             else if (!path.returning()) {
@@ -172,7 +190,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
             setDeltaMovement(postContactMotion);
             postContactMotion = null;
             hasImpulse = true;
-        } else if (maintain && !reverse && !delayed && !impactSpent) {
+        } else if (maintain && !reverse && !guided && !delayed && !impactSpent) {
             setDeltaMovement(MotionBehavior.maintainFlight(beforeDrag, getDeltaMovement()));
         }
         if (level().isClientSide()) {
@@ -212,8 +230,15 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
 
     public final boolean beginRetrace() {
         if (path == null || isRemoved() || impactSpent || !path.begin()) return false;
+        route = null;
         syncAppearance();
         return true;
+    }
+
+    public final void beginConvergence(Convergence action) {
+        if (path != null && path.returning()) path.cancel();
+        route = action;
+        syncAppearance();
     }
 
     public final void enableFlight() {
@@ -236,7 +261,15 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         return delayed ? storedDelayMotion : getDeltaMovement();
     }
 
+    private void clearGuidance() {
+        if (route == null && (path == null || !path.returning())) return;
+        if (path != null && path.returning()) path.cancel();
+        route = null;
+        syncAppearance();
+    }
+
     public final void acceptImpulse(Vec3 velocity) {
+        clearGuidance();
         if (delayed) storedDelayMotion = velocity;
         else {
             setDeltaMovement(velocity);
@@ -405,10 +438,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         SpellExecutionContext impact = context(SpellPhase.IMPACT).atImpact(result.getLocation(), target, block, face);
         SpellDebug.impact(impact);
         Vec3 hit = result.getLocation();
-        if (path != null && path.returning()) {
-            path.cancel();
-            syncAppearance();
-        }
+        clearGuidance();
         boolean reflect = bouncing && face != null;
         if (reflect) {
             Vec3 normal = Vec3.atLowerCornerOf(face.getNormal());
@@ -458,6 +488,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     protected void addAdditionalSaveData(CompoundTag tag) {
         if (program != null) tag.put("program", program.save());
         if (path != null) path.save(tag);
+        if (route != null) route.save(tag);
         if (casterId != null) tag.putUUID("caster", casterId);
         if (castId != null) tag.putUUID("cast", castId);
         tag.putUUID("manifestation", manifestationId);
@@ -489,6 +520,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     protected void readAdditionalSaveData(CompoundTag tag) {
         if (tag.contains("program")) program = SpellProgram.load(tag.getCompound("program"));
         path = program != null && program.needsHistory() ? TravelPath.load(tag) : null;
+        route = path != null && path.returning() ? null : Convergence.load(tag);
         if (tag.hasUUID("caster")) casterId = tag.getUUID("caster");
         if (tag.hasUUID("cast")) castId = tag.getUUID("cast");
         if (tag.hasUUID("manifestation")) manifestationId = tag.getUUID("manifestation");
