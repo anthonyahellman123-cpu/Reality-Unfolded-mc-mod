@@ -122,6 +122,7 @@ public final class SpellCommands {
         source.sendSuccess(() -> Component.literal("[RU] /ru cast ORB RISE TIMER(40) SINK TIMER(60)"), false);
         source.sendSuccess(() -> Component.literal("[RU] /ru cast BOLT FLIGHT BOUNCE SPLIT LINK TIMER(80)"), false);
         source.sendSuccess(() -> Component.literal("[RU] /ru cast TOUCH ORE IF ORB TIMER(40)"), false);
+        source.sendSuccess(() -> Component.literal("[RU] /ru cast TOUCH ORE IF MINE"), false);
         source.sendSuccess(() -> Component.literal("[RU] /ru trace"), false);
         source.sendSuccess(() -> Component.literal("[RU] /ru cast BOLT HOME IMPACT IGNITE"), false);
         source.sendSuccess(() -> Component.literal("[RU] /ru cast BOLT SPLIT SPLIT HOME IMPACT IGNITE"), false);

@@ -43,7 +43,9 @@ public final class WordRegistry {
         register(SpellWordId.BOLT, new BoltWord(), "Bolt", "◆", "MANIFESTATION",
             "Creates a directed bolt manifestation.");
         register(SpellWordId.BREAK, new BreakWord(), "Break", "▰", "WORLD",
-            "Breaks the targeted block.");
+            "Breaks a permitted block using ordinary player drop rules.");
+        register(SpellWordId.MINE, new BreakWord(), "Mine", "⛏", "WORLD",
+            "Harvests a permitted block. Survival requires a suitable main-hand tool.");
         register(SpellWordId.IGNITE, new IgniteWord(), "Ignite", "♨", "EFFECT",
             "Ignites the impacted entity or surface.");
         register(SpellWordId.IMPACT, new ImpactWord(), "Impact", "⊙", "FLOW",

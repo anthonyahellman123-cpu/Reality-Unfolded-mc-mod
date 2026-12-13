@@ -40,7 +40,7 @@ class SpatialWordsTest {
     }
 
     @Test void spatialCompositionsRoundTripInTheGrimoire() throws Exception {
-        for (String text : List.of("TOUCH ORE IF BREAK", "BOLT IMPACT LAND IF VACUUM",
+        for (String text : List.of("TOUCH ORE IF BREAK", "TOUCH ORE IF MINE", "BOLT IMPACT LAND IF VACUUM",
                 "ENTITY HOSTILE DETECT IF NEAREST POSITION ORB", "ORB AIR NOT IF BLAST")) {
             var parsed = SpellParser.parse(text);
             var draft = SpellGraphCodec.decode(SpellGraphCodec.encode(SpellGraphCodec.fromProgram(parsed)));

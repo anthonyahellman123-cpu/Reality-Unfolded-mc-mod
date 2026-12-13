@@ -13,6 +13,12 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.AABB;
+import net.minecraftforge.event.level.BlockEvent;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
@@ -29,7 +35,8 @@ public final class SpellServerCheck {
     private static ServerLevel level;
     private static ServerPlayer player;
     private static EmbeddedChannel channel;
-    private static BlockPos wall;
+    private static BlockPos wall, veto;
+    private static int vetoCount;
     private static Vec3 start;
     private static SpellOrbEntity moving, held;
     private static SpellBoltEntity bolt;
@@ -60,6 +67,7 @@ public final class SpellServerCheck {
             player.setNoGravity(true);
             level.setBlockAndUpdate(wall, Blocks.DIAMOND_ORE.defaultBlockState());
             spatialChecks();
+            miningChecks(origin.north(2));
             flightChecks();
             began = level.getGameTime();
         } catch (Throwable error) {
@@ -99,6 +107,54 @@ public final class SpellServerCheck {
         var result = WordRegistry.get(p.node(0).word()).execute(p, p.node(0), context);
         require(result.disposition() == WordDisposition.CONTINUE, "word rejected " + word);
         return result.context();
+    }
+
+    @SubscribeEvent
+    public static void vetoBlockBreak(BlockEvent.BreakEvent event) {
+        if (veto != null && veto.equals(event.getPos()) && event.getPlayer() == player) {
+            vetoCount++;
+            event.setCanceled(true);
+        }
+    }
+
+    private static void miningChecks(BlockPos ore) throws Exception {
+        require(level.getBlockState(ore).isAir(), "need clear mining cell");
+        level.setBlockAndUpdate(ore, Blocks.DIAMOND_ORE.defaultBlockState());
+        player.teleportTo(ore.getX() + .5, ore.getY() + .5 - player.getEyeHeight(), ore.getZ() - 1.5);
+        player.setYRot(0);
+        player.setXRot(0);
+        UUID id = UUID.randomUUID();
+        var base = new SpellExecutionContext(level, player.getUUID(), id, id, null, SpellPhase.CAST,
+            player.getEyePosition(), null, null, null, null, null, null, false, false, 1,
+            SpellExecutionContext.Focus.ORIGIN);
+        var hit = apply("TOUCH", base);
+        require(ore.equals(hit.blockTarget()), "touch did not select the reachable ore");
+        var mine = SpellParser.parse("MINE");
+        var destroy = SpellParser.parse("BREAK");
+        require(WordRegistry.get(SpellWordId.MINE).execute(mine, mine.node(0), hit).disposition()
+            == WordDisposition.TERMINATE, "wrong tool should preserve ore");
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
+        veto = ore;
+        for (var program : new SpellProgram[]{mine, destroy}) {
+            var node = program.node(0);
+            var result = WordRegistry.get(node.word()).execute(program, node, hit);
+            require(result.disposition() == WordDisposition.TERMINATE, "ignored Forge veto");
+        }
+        veto = null;
+        require(vetoCount == 2 && level.getBlockState(ore).is(Blocks.DIAMOND_ORE), "break event count");
+        var cast = SpellCastService.cast(player, "TOUCH ORE IF MINE");
+        require(cast.manaCost() == 9 && level.getBlockState(ore).isAir(), "guarded mining");
+        var drops = level.getEntitiesOfClass(ItemEntity.class, new AABB(ore).inflate(.6),
+            item -> item.getItem().is(Items.DIAMOND));
+        require(drops.size() == 1 && drops.get(0).getItem().getCount() == 1, "expected one diamond");
+        require(player.getMainHandItem().getDamageValue() == 1, "tool wear");
+        drops.get(0).discard();
+        level.setBlockAndUpdate(ore, Blocks.BEDROCK.defaultBlockState());
+        require(WordRegistry.get(SpellWordId.BREAK).execute(destroy, destroy.node(0), hit).disposition()
+            == WordDisposition.TERMINATE && level.getBlockState(ore).is(Blocks.BEDROCK), "bedrock");
+        level.setBlockAndUpdate(ore, Blocks.AIR.defaultBlockState());
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        RealityUnfolded.LOGGER.info("[RU SERVER TEST] Reach, ore, tool wear, loot and Forge veto passed");
     }
 
     private static void flightChecks() throws Exception {
