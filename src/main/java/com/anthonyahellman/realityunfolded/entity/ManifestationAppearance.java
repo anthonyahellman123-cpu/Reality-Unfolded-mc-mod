@@ -1,0 +1,14 @@
+package com.anthonyahellman.realityunfolded.entity;
+
+/** A compact read-only description for tracking clients. No client-side scheduling. */
+public final class ManifestationAppearance {
+    public static final int HELD = 1;
+    public static final int TIMED = 2;
+    public static final int SUSTAINED = 4;
+
+    private ManifestationAppearance() {}
+
+    public static byte flags(boolean held, boolean timed, boolean sustained) {
+        return (byte) ((held ? HELD : 0) | (timed ? TIMED : 0) | (sustained ? SUSTAINED : 0));
+    }
+}

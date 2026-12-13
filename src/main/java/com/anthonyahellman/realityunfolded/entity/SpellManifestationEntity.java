@@ -20,6 +20,9 @@ import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -39,6 +42,8 @@ import java.util.UUID;
 
 /** Shared server-owned behavior for distinct manifestation forms. */
 public abstract class SpellManifestationEntity extends ThrowableProjectile {
+    private static final EntityDataAccessor<Byte> APPEARANCE =
+        SynchedEntityData.defineId(SpellManifestationEntity.class, EntityDataSerializers.BYTE);
     private static final double LEGACY_HOME_RANGE = 16.0D;
     private static final double HOME_STEERING = 0.18D;
     private static final double MAX_SPEED = MotionBehavior.MAX_SPEED;
@@ -85,7 +90,17 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     }
 
     @Override
-    protected void defineSynchedData() {}
+    protected void defineSynchedData() {
+        entityData.define(APPEARANCE, (byte) 0);
+    }
+
+    public final byte appearance() {
+        return entityData.get(APPEARANCE);
+    }
+
+    private void syncAppearance() {
+        entityData.set(APPEARANCE, ManifestationAppearance.flags(delayed, timerPending, sustain.active()));
+    }
 
     @Override
     protected float getGravity() {
@@ -198,7 +213,9 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         if (!(level() instanceof ServerLevel) || impactSpent || isRemoved()) return false;
         ServerPlayer payer = context(SpellPhase.MANIFESTATION).caster();
         if (payer == null) return false;
-        return sustain.activate(() -> paySustain(payer));
+        boolean active = sustain.activate(() -> paySustain(payer));
+        syncAppearance();
+        return active;
     }
 
     private boolean paySustain(ServerPlayer payer) {
@@ -213,6 +230,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
 
     public final void setTimerPending(boolean pending) {
         timerPending = pending;
+        syncAppearance();
     }
 
     public final void suspendForDelay() {
@@ -220,6 +238,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         storedDelayMotion = getDeltaMovement();
         setDeltaMovement(Vec3.ZERO);
         delayed = true;
+        syncAppearance();
         hasImpulse = true;
     }
 
@@ -227,6 +246,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         if (!delayed) return;
         setDeltaMovement(storedDelayMotion);
         delayed = false;
+        syncAppearance();
         hasImpulse = true;
     }
 
@@ -399,6 +419,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         orphanedDelay = delayed || tag.getBoolean("timer_pending");
         lifetime = new ManifestationLifetime(tag.getInt("active_lifetime_ticks"));
         sustain = new SustainClock(tag.getBoolean("sustain_active"), tag.getInt("sustain_paid_ticks"));
+        syncAppearance();
         storedDelayMotion = new Vec3(tag.getDouble("delay_motion_x"), tag.getDouble("delay_motion_y"),
             tag.getDouble("delay_motion_z"));
     }
