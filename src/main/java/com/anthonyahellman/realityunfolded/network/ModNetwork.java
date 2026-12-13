@@ -6,6 +6,8 @@ import com.anthonyahellman.realityunfolded.grimoire.GrimoireSpellService;
 import com.anthonyahellman.realityunfolded.item.ModItems;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.NetworkDirection;
 import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.PacketDistributor;
@@ -49,6 +51,20 @@ public final class ModNetwork {
             .decoder(ManaSyncPacket::decode)
             .consumerMainThread(ManaSyncPacket::handle)
             .add();
+        CHANNEL.messageBuilder(SpellVisualPacket.class, packetId++, NetworkDirection.PLAY_TO_CLIENT)
+            .encoder(SpellVisualPacket::encode)
+            .decoder(SpellVisualPacket::decode)
+            .consumerMainThread(SpellVisualPacket::handle)
+            .add();
+    }
+
+    public static void visual(ServerLevel level, SpellVisualPacket.Kind kind, Vec3 from, Vec3 to, float radius) {
+        SpellVisualPacket packet = new SpellVisualPacket(level.dimension().location(), kind, from, to, radius);
+        for (ServerPlayer viewer : level.players()) {
+            if (packet.near(viewer.position(), 48)) {
+                CHANNEL.send(PacketDistributor.PLAYER.with(() -> viewer), packet);
+            }
+        }
     }
 
     public static void syncMana(ServerPlayer player) {

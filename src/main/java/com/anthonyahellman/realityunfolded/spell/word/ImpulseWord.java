@@ -2,6 +2,8 @@ package com.anthonyahellman.realityunfolded.spell.word;
 
 import com.anthonyahellman.realityunfolded.entity.SpellManifestationEntity;
 import com.anthonyahellman.realityunfolded.spell.*;
+import com.anthonyahellman.realityunfolded.network.ModNetwork;
+import com.anthonyahellman.realityunfolded.network.SpellVisualPacket.Kind;
 import com.anthonyahellman.realityunfolded.spell.runtime.MotionBehavior;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -34,6 +36,8 @@ public final class ImpulseWord implements SpellWord {
                 direction = caster.getLookAngle();
             }
             apply(target, direction, strength);
+            Vec3 start = target.getBoundingBox().getCenter();
+            ModNetwork.visual(context.level(), Kind.DIRECTED, start, start.add(direction.normalize()), 0);
         } else {
             Vec3 center = center(context);
             List<Entity> subjects = new ArrayList<>();
@@ -42,6 +46,8 @@ public final class ImpulseWord implements SpellWord {
                 subjects, MAX_SUBJECTS);
             double signed = node.word() == SpellWordId.VACUUM ? -strength : strength;
             for (Entity entity : subjects) apply(entity, entity.getBoundingBox().getCenter().subtract(center), signed);
+            ModNetwork.visual(context.level(), signed < 0 ? Kind.INWARD : Kind.OUTWARD,
+                center, center, (float) RADIUS);
         }
         return WordOutcome.continueWith(context);
     }

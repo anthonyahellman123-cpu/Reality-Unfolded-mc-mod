@@ -2,19 +2,22 @@ package com.anthonyahellman.realityunfolded.spell.runtime;
 
 import com.anthonyahellman.realityunfolded.RealityUnfolded;
 import com.anthonyahellman.realityunfolded.entity.SpellManifestationEntity;
-import net.minecraft.core.particles.ParticleTypes;
+import com.anthonyahellman.realityunfolded.network.ModNetwork;
+import com.anthonyahellman.realityunfolded.network.SpellVisualPacket;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
 
+@Mod.EventBusSubscriber(modid = RealityUnfolded.MOD_ID)
 public final class LinkRuntime {
     private static final Map<ServerLevel, Map<LinkKey, LinkedHashSet<UUID>>> LINKS = new WeakHashMap<>();
 
@@ -56,29 +59,32 @@ public final class LinkRuntime {
         return levelLinks == null ? 0 : levelLinks.values().stream().mapToInt(LinkedHashSet::size).sum();
     }
 
-    public static synchronized void tickVisuals(ServerLevel level, SpellManifestationEntity caller) {
-        if (caller.tickCount % 4 != 0) return;
-        Map<LinkKey, LinkedHashSet<UUID>> levelLinks = LINKS.get(level);
-        if (levelLinks == null) return;
-        for (LinkedHashSet<UUID> memberIds : levelLinks.values()) {
-            if (memberIds.isEmpty() || !memberIds.iterator().next().equals(caller.getUUID())) continue;
-            List<Entity> members = new ArrayList<>();
-            memberIds.removeIf(id -> level.getEntity(id) == null);
-            for (UUID id : memberIds) {
-                Entity entity = level.getEntity(id);
-                if (entity != null) members.add(entity);
+    /** Visit each group once per pulse, even if its original first member has unloaded. */
+    @SubscribeEvent
+    public static synchronized void tickVisuals(TickEvent.LevelTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || !(event.level instanceof ServerLevel level)
+            || level.getGameTime() % 4 != 0) return;
+        Map<LinkKey, LinkedHashSet<UUID>> groups = LINKS.get(level);
+        if (groups == null) return;
+        Iterator<LinkedHashSet<UUID>> values = groups.values().iterator();
+        while (values.hasNext()) {
+            LinkedHashSet<UUID> ids = values.next();
+            Vec3 previous = null;
+            for (Iterator<UUID> iterator = ids.iterator(); iterator.hasNext();) {
+                Entity entity = level.getEntity(iterator.next());
+                if (!(entity instanceof SpellManifestationEntity) || entity.isRemoved()) {
+                    iterator.remove();
+                    continue;
+                }
+                Vec3 point = entity.position();
+                if (previous != null) {
+                    ModNetwork.visual(level, SpellVisualPacket.Kind.LINK, previous, point, 0);
+                }
+                previous = point;
             }
-            for (int i = 1; i < members.size(); i++) drawLine(level, members.get(i - 1).position(), members.get(i).position());
+            if (ids.isEmpty()) values.remove();
         }
-    }
-
-    private static void drawLine(ServerLevel level, Vec3 start, Vec3 end) {
-        Vec3 delta = end.subtract(start);
-        int steps = Math.min(128, Math.max(1, (int) Math.ceil(delta.length() * 2.0D)));
-        for (int i = 0; i <= steps; i++) {
-            Vec3 point = start.add(delta.scale((double) i / steps));
-            level.sendParticles(ParticleTypes.ENCHANT, point.x, point.y, point.z, 1, 0, 0, 0, 0);
-        }
+        if (groups.isEmpty()) LINKS.remove(level);
     }
 
     private record LinkKey(UUID castId, int nodeId) {}

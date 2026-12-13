@@ -143,7 +143,6 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         if (level().isClientSide()) {
             clientParticles();
         } else if (level() instanceof ServerLevel serverLevel) {
-            LinkRuntime.tickVisuals(serverLevel, this);
             if (lifetime.tick(delayed || timerPending || sustain.active(), maximumLifetimeTicks())) {
                 SpellDebug.termination(context(SpellPhase.MANIFESTATION), "manifestation lifetime expired");
                 discard();
