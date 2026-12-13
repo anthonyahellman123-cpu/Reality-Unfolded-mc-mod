@@ -11,7 +11,12 @@ import net.minecraftforge.network.NetworkEvent;
 import java.util.function.Supplier;
 
 /** A server-confirmed visual event. An area uses a radius, a line uses its other endpoint. */
-public record SpellVisualPacket(ResourceLocation dimension, Kind kind, Vec3 from, Vec3 to, float radius) {
+public record SpellVisualPacket(ResourceLocation dimension, Kind kind, Vec3 from, Vec3 to, float radius,
+                                int fromId, int toId) {
+    public SpellVisualPacket(ResourceLocation dimension, Kind kind, Vec3 from, Vec3 to, float radius) {
+        this(dimension, kind, from, to, radius, -1, -1);
+    }
+
     public enum Kind { LINK, OUTWARD, INWARD, DIRECTED }
 
     public boolean near(Vec3 viewer, double distance) {
@@ -32,6 +37,10 @@ public record SpellVisualPacket(ResourceLocation dimension, Kind kind, Vec3 from
             buffer.writeDouble(packet.to.x);
             buffer.writeDouble(packet.to.y);
             buffer.writeDouble(packet.to.z);
+            if (packet.kind == Kind.LINK) {
+                buffer.writeVarInt(packet.fromId);
+                buffer.writeVarInt(packet.toId);
+            }
         } else {
             buffer.writeFloat(packet.radius);
         }
@@ -43,6 +52,9 @@ public record SpellVisualPacket(ResourceLocation dimension, Kind kind, Vec3 from
         Vec3 from = new Vec3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble());
         if (kind == Kind.LINK || kind == Kind.DIRECTED) {
             Vec3 to = new Vec3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble());
+            if (kind == Kind.LINK) {
+                return new SpellVisualPacket(dimension, kind, from, to, 0, buffer.readVarInt(), buffer.readVarInt());
+            }
             return new SpellVisualPacket(dimension, kind, from, to, 0);
         }
         return new SpellVisualPacket(dimension, kind, from, from, buffer.readFloat());

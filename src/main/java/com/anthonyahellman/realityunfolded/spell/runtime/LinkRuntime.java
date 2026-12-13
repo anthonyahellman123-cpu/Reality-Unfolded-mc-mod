@@ -9,7 +9,6 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.phys.Vec3;
 
 import java.util.Iterator;
 import java.util.LinkedHashSet;
@@ -69,18 +68,19 @@ public final class LinkRuntime {
         Iterator<LinkedHashSet<UUID>> values = groups.values().iterator();
         while (values.hasNext()) {
             LinkedHashSet<UUID> ids = values.next();
-            Vec3 previous = null;
+            Entity previous = null;
             for (Iterator<UUID> iterator = ids.iterator(); iterator.hasNext();) {
                 Entity entity = level.getEntity(iterator.next());
                 if (!(entity instanceof SpellManifestationEntity) || entity.isRemoved()) {
                     iterator.remove();
                     continue;
                 }
-                Vec3 point = entity.position();
                 if (previous != null) {
-                    ModNetwork.visual(level, SpellVisualPacket.Kind.LINK, previous, point, 0);
+                    ModNetwork.visual(level, new SpellVisualPacket(level.dimension().location(),
+                        SpellVisualPacket.Kind.LINK, previous.position(), entity.position(), 0,
+                        previous.getId(), entity.getId()));
                 }
-                previous = point;
+                previous = entity;
             }
             if (ids.isEmpty()) values.remove();
         }

@@ -2,6 +2,10 @@ package com.anthonyahellman.realityunfolded.client;
 
 import com.anthonyahellman.realityunfolded.RealityUnfolded;
 import com.anthonyahellman.realityunfolded.entity.VoidTrail;
+import com.anthonyahellman.realityunfolded.entity.SpellManifestationEntity;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 import com.anthonyahellman.realityunfolded.network.SpellVisualPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -21,6 +25,7 @@ public final class VoidEffects {
     private static final int MAX_EVENTS = 64;
     private static final int MAX_DUST_PER_TICK = 320;
     private static final List<Pulse> ACTIVE = new ArrayList<>();
+    private static final Map<SpellManifestationEntity, Map<SpellManifestationEntity, Long>> LINKS = new HashMap<>();
     private static ClientLevel world;
     private static int remaining;
 
@@ -29,8 +34,24 @@ public final class VoidEffects {
     public static void accept(SpellVisualPacket event) {
         ClientLevel level = Minecraft.getInstance().level;
         bind(level);
-        if (level == null || !level.dimension().location().equals(event.dimension()) || ACTIVE.size() >= MAX_EVENTS) return;
-        ACTIVE.add(new Pulse(event));
+        if (level == null || !level.dimension().location().equals(event.dimension())) return;
+        if (event.kind() == SpellVisualPacket.Kind.LINK
+            && level.getEntity(event.fromId()) instanceof SpellManifestationEntity from
+            && level.getEntity(event.toId()) instanceof SpellManifestationEntity to) {
+            // A heartbeat refreshes the association. The renderer interpolates both ends each frame.
+            // A missing endpoint falls back to the bounded server-sampled dust line.
+            if (LINKS.size() < 128 || LINKS.containsKey(from)) {
+                var ends = LINKS.computeIfAbsent(from, ignored -> new HashMap<>());
+                if (ends.size() < 16 || ends.containsKey(to)) ends.put(to, level.getGameTime() + 7);
+            }
+            return;
+        }
+        if (ACTIVE.size() < MAX_EVENTS) ACTIVE.add(new Pulse(event));
+    }
+
+    static Set<SpellManifestationEntity> linksFrom(SpellManifestationEntity from) {
+        var ends = LINKS.get(from);
+        return ends == null ? Set.of() : ends.keySet();
     }
 
     @SubscribeEvent
@@ -39,6 +60,11 @@ public final class VoidEffects {
         Minecraft client = Minecraft.getInstance();
         bind(client.level);
         if (world == null || client.isPaused()) return;
+        long now = world.getGameTime();
+        LINKS.entrySet().removeIf(entry -> {
+            entry.getValue().entrySet().removeIf(end -> end.getKey().isRemoved() || end.getValue() <= now);
+            return entry.getKey().isRemoved() || entry.getValue().isEmpty();
+        });
         remaining = MAX_DUST_PER_TICK;
         for (Iterator<Pulse> iterator = ACTIVE.iterator(); iterator.hasNext();) {
             Pulse pulse = iterator.next();
@@ -52,6 +78,7 @@ public final class VoidEffects {
     private static void bind(ClientLevel next) {
         if (next == world) return;
         ACTIVE.clear();
+        LINKS.clear();
         world = next;
     }
 

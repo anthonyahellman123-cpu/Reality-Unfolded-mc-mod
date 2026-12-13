@@ -14,7 +14,7 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class ModNetwork {
-    private static final String PROTOCOL = "8";
+    private static final String PROTOCOL = "9";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
         new ResourceLocation(RealityUnfolded.MOD_ID, "main"),
         () -> PROTOCOL,
@@ -59,7 +59,10 @@ public final class ModNetwork {
     }
 
     public static void visual(ServerLevel level, SpellVisualPacket.Kind kind, Vec3 from, Vec3 to, float radius) {
-        SpellVisualPacket packet = new SpellVisualPacket(level.dimension().location(), kind, from, to, radius);
+        visual(level, new SpellVisualPacket(level.dimension().location(), kind, from, to, radius));
+    }
+
+    public static void visual(ServerLevel level, SpellVisualPacket packet) {
         for (ServerPlayer viewer : level.players()) {
             if (packet.near(viewer.position(), 48)) {
                 CHANNEL.send(PacketDistributor.PLAYER.with(() -> viewer), packet);

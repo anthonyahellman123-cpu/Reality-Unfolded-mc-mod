@@ -34,6 +34,17 @@ class VoidMeshTest {
         }
     }
 
+    @Test void animatedLinkGeometryNeverOvershootsEitherEnd() {
+        for (double length : List.of(.012, 1.5, 300.0)) {
+            List<Sample> points = new ArrayList<>();
+            VoidMesh.thread((x, y, z, rgb, a) -> points.add(new Sample(x, y, z, rgb, a)), length, 41.95);
+            assertEquals(40, points.size());
+            assertTrue(points.stream().allMatch(v -> v.z >= 0 && v.z <= length));
+            assertTrue(points.stream().anyMatch(v -> v.z == 0));
+            assertTrue(points.stream().anyMatch(v -> v.z == length));
+        }
+    }
+
     @Test void independentCuesAndFlightHaveDistinctSilhouettes() {
         assertEquals(0, ManifestationAppearance.flags(false, false, false, false));
         assertEquals(7, ManifestationAppearance.flags(true, true, true, false));

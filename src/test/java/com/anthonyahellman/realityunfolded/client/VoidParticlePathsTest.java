@@ -21,7 +21,7 @@ class VoidParticlePathsTest {
         return switch (kind) {
             case OUTWARD, INWARD -> new SpellVisualPacket(WORLD, kind, FROM, FROM, 4);
             case DIRECTED -> new SpellVisualPacket(WORLD, kind, FROM, FROM.add(0, 1, 0), 0);
-            case LINK -> new SpellVisualPacket(WORLD, kind, FROM, TO, 0);
+            case LINK -> new SpellVisualPacket(WORLD, kind, FROM, TO, 0, 512, 65000);
         };
     }
 

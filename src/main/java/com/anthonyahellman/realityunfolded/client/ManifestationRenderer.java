@@ -30,12 +30,19 @@ abstract class ManifestationRenderer<T extends SpellManifestationEntity> extends
         double age = entity.tickCount + partialTick;
         double spin = (flags & ManifestationAppearance.HELD) == 0 ? age : 0;
         VertexConsumer vertices = buffers.getBuffer(RenderType.lightning());
+        for (SpellManifestationEntity other : VoidEffects.linksFrom(entity)) {
+            if (other.isRemoved() || other.level() != entity.level()) continue;
+            Vec3 segment = other.getPosition(partialTick).subtract(entity.getPosition(partialTick));
+            poses.pushPose();
+            orient(poses, segment);
+            VoidMesh.thread(sink(poses.last().pose(), vertices), segment.length(), age);
+            poses.popPose();
+        }
         if (!orb) {
             Vec3 travel = entity.getDeltaMovement();
             poses.pushPose();
             if (travel.lengthSqr() > 1.0e-8) {
-                poses.mulPose(Axis.YP.rotation((float) Math.atan2(travel.x, travel.z)));
-                poses.mulPose(Axis.XP.rotation((float) -Math.atan2(travel.y, travel.horizontalDistance())));
+                orient(poses, travel);
             } else {
                 poses.mulPose(entityRenderDispatcher.cameraOrientation());
             }
@@ -49,6 +56,11 @@ abstract class ManifestationRenderer<T extends SpellManifestationEntity> extends
         VoidMesh.accents(face, orb, age, flags);
         poses.popPose();
         super.render(entity, yaw, partialTick, poses, buffers, light);
+    }
+
+    private static void orient(PoseStack poses, Vec3 delta) {
+        poses.mulPose(Axis.YP.rotation((float) Math.atan2(delta.x, delta.z)));
+        poses.mulPose(Axis.XP.rotation((float) -Math.atan2(delta.y, delta.horizontalDistance())));
     }
 
     private static VoidMesh.Vertex sink(Matrix4f pose, VertexConsumer buffer) {

@@ -18,6 +18,26 @@ public final class VoidMesh {
 
     private VoidMesh() {}
 
+    /** Two crossed ribbons connect interpolated endpoints. Four bright knots run down the cord. */
+    public static void thread(Vertex out, double length, double ticks) {
+        if (length < .001 || !Double.isFinite(length)) return;
+        for (int plane = 0; plane < 2; plane++) {
+            double x = plane == 0 ? .012 : 0, y = plane == 1 ? .012 : 0;
+            out.put(-x, -y, 0, IRIS, 174);
+            out.put(x, y, 0, IRIS, 174);
+            out.put(x, y, length, IRIS, 174);
+            out.put(-x, -y, length, IRIS, 174);
+            double half = min(.11, length * .06);
+            for (int i = 0; i < 4; i++) {
+                double z = ((i * .25 + ticks / 42) % 1) * length;
+                out.put(0, 0, max(0, z - half), IRIS, 170);
+                out.put(x * 2.5, y * 2.5, z, SILVER, 246);
+                out.put(0, 0, min(length, z + half), PALE, 170);
+                out.put(-x * 2.5, -y * 2.5, z, SILVER, 246);
+            }
+        }
+    }
+
     /** Tapered double pyramid and four swept fins, pointing along local +Z. */
     public static void bolt(Vertex out, double ticks) {
         double spin = ticks * 0.19;
