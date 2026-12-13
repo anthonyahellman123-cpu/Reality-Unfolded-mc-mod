@@ -87,7 +87,7 @@ tasks.named('processResources', ProcessResources).configure {
 }
 
 tasks.named('jar', Jar).configure {
-    exclude '**/SpellServerCheck*.class'
+    exclude '**/*ServerCheck*.class'
     manifest {
         attributes([
             'Specification-Title': mod_id,

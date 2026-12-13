@@ -41,6 +41,7 @@ public final class SpellServerCheck {
     private static ServerPlayer peer;
     private static UUID sharedCast, limitedCast;
     private static ImpactVolleyServerCheck direct, linked;
+    private static ImpactVolleyServerCheck.Terrain point, terrain;
     private static BlockPos wall, veto, returnBlock;
     private static int vetoCount;
     private static Vec3 start;
@@ -412,14 +413,25 @@ public final class SpellServerCheck {
                 linked = new ImpactVolleyServerCheck(level, player, start.add(-3, 3, -4), true);
                 direct = new ImpactVolleyServerCheck(level, peer, start.add(4, 3, -4), false);
             }
-            if (ticks > 11) {
+            if (ticks > 11 && ticks <= 38) {
                 linked.tick();
                 direct.tick();
             }
-            if (ticks >= 38) {
+            if (ticks == 38) {
                 linked.finish();
                 direct.finish();
                 require(LinkRuntime.memberCount(level) == 0, "impact volley left links");
+                point = new ImpactVolleyServerCheck.Terrain(level, player, start.add(-3, 3, -4), true);
+                terrain = new ImpactVolleyServerCheck.Terrain(level, peer, start.add(4, 3, -4), false);
+            }
+            if (ticks > 38) {
+                point.tick();
+                terrain.tick();
+            }
+            if (ticks >= 58) {
+                point.finish();
+                terrain.finish();
+                RealityUnfolded.LOGGER.info("[RU SERVER TEST] POSITION accepted terrain, living-target mode ignored it");
                 var server = level.getServer();
                 server.getPlayerList().remove(peer);
                 peerChannel.finishAndReleaseAll();
