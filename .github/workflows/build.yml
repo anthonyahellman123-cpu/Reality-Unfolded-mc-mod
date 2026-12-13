@@ -23,15 +23,16 @@ jobs:
         run: chmod +x gradlew
       - name: Test and build
         run: ./gradlew test build --stacktrace
-      - name: Dedicated-server load smoke test
+      - name: Dedicated-server startup and spell checks
         run: |
-          mkdir -p run
-          echo 'eula=true' > run/eula.txt
+          mkdir -p build/ru-server-test
+          echo 'eula=true' > build/ru-server-test/eula.txt
           set +e
-          timeout 120s ./gradlew runServer > server-smoke.log 2>&1
+          timeout 120s ./gradlew -PruServerTest runServer > server-smoke.log 2>&1
           set -e
           cat server-smoke.log
           grep -q 'Done (' server-smoke.log
+          grep -Fq '[RU SERVER TEST] PASS' server-smoke.log
       - name: Upload testable JAR
         if: success()
         uses: actions/upload-artifact@v4

@@ -1,0 +1,169 @@
+package com.anthonyahellman.realityunfolded.spell.runtime;
+
+import com.anthonyahellman.realityunfolded.RealityUnfolded;
+import com.anthonyahellman.realityunfolded.entity.*;
+import com.anthonyahellman.realityunfolded.spell.*;
+import com.mojang.authlib.GameProfile;
+import io.netty.channel.embedded.EmbeddedChannel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.server.ServerStartedEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+import java.util.UUID;
+
+/** Opt-in test harness. Uses a separate run directory, real entity ticks and an in-memory player channel. */
+@Mod.EventBusSubscriber(modid = RealityUnfolded.MOD_ID)
+public final class SpellServerCheck {
+    private static ServerLevel level;
+    private static ServerPlayer player;
+    private static EmbeddedChannel channel;
+    private static BlockPos wall;
+    private static Vec3 start;
+    private static SpellOrbEntity moving, held;
+    private static SpellBoltEntity bolt;
+    private static long began;
+
+    private SpellServerCheck() {}
+
+    @SubscribeEvent
+    public static void start(ServerStartedEvent event) {
+        if (!Boolean.getBoolean("realityunfolded.serverTest")) return;
+        try {
+            var server = event.getServer();
+            require(server.getPlayerCount() == 0, "isolated world required");
+            level = server.overworld();
+            var spawn = level.getSharedSpawnPos();
+            var origin = new BlockPos((spawn.getX() & ~15) + 6, level.getMaxBuildHeight() - 12,
+                (spawn.getZ() & ~15) + 6);
+            start = Vec3.atCenterOf(origin);
+            wall = origin.east(2);
+            require(level.getBlockState(wall).isAir(), "need empty test cell");
+            player = new ServerPlayer(server, level, new GameProfile(UUID.randomUUID(), "RU_Test"));
+            var connection = new Connection(PacketFlow.SERVERBOUND);
+            channel = new EmbeddedChannel(connection);
+            server.getPlayerList().placeNewPlayer(connection, player);
+            player.teleportTo(start.x, start.y - 2, start.z - 4);
+            player.setNoGravity(true);
+            level.setBlockAndUpdate(wall, Blocks.DIAMOND_ORE.defaultBlockState());
+            spatialChecks(origin);
+            flightChecks();
+            began = level.getGameTime();
+        } catch (Throwable error) {
+            fail(error);
+        }
+    }
+
+    private static void spatialChecks(BlockPos origin) throws Exception {
+        UUID id = UUID.randomUUID();
+        var base = new SpellExecutionContext(level, player.getUUID(), id, id, null, SpellPhase.CAST,
+            start, null, null, null, null, null, null, false, false, 1, SpellExecutionContext.Focus.ORIGIN);
+        var hit = base.withBlockTarget(wall, Direction.WEST);
+        require(apply("AIR", base).condition(), "air");
+        require(!apply("AIR", hit).condition(), "solid rejects air");
+        require(apply("LAND", hit).condition(), "solid face");
+        require(apply("ORE", hit).condition(), "Forge ores tag");
+        require(!apply("ORE", base).condition(), "non-ore");
+        var fixed = apply("POSITION", hit);
+        require(fixed.blockTarget() == null && fixed.position().equals(Vec3.atCenterOf(wall)), "position");
+        Zombie target = new Zombie(level);
+        target.setPos(start.add(1, 0, 3));
+        target.setNoAi(true);
+        require(level.addFreshEntity(target), "test target spawn");
+        var query = apply("HOSTILE", apply("ENTITY", base));
+        var found = apply("DETECT", query);
+        require(found.condition() && apply("NEAREST", found).entityTarget() == target, "filtered detection");
+        var point = apply("POSITION", apply("NEAREST", found));
+        target.setPos(start.add(4, 0, 3));
+        require(point.position().distanceTo(target.position()) > 2, "fixed point followed target");
+        target.discard();
+        require(!apply("DETECT", query).condition(), "dead target");
+        RealityUnfolded.LOGGER.info("[RU SERVER TEST] Spatial predicates and target snapshots passed");
+    }
+
+    private static SpellExecutionContext apply(String word, SpellExecutionContext context) throws Exception {
+        var p = SpellParser.parse(word);
+        var result = WordRegistry.get(p.node(0).word()).execute(p, p.node(0), context);
+        require(result.disposition() == WordDisposition.CONTINUE, "word rejected " + word);
+        return result.context();
+    }
+
+    private static void flightChecks() throws Exception {
+        var movingProgram = SpellParser.parse("RISE TIMER(4) SINK TIMER(6)");
+        moving = orb(movingProgram, 2);
+        var heldProgram = SpellParser.parse("DELAY(4) RELEASE RISE TIMER(6)");
+        held = orb(heldProgram, 4);
+        require(moving.appearance() == ManifestationAppearance.TIMED, "timer flag");
+        require(held.appearance() == ManifestationAppearance.HELD, "hold flag");
+        var program = SpellParser.parse("FLIGHT BOUNCE IMPACT LINK");
+        bolt = SpellBoltEntity.create(level, program, player.getUUID(), UUID.randomUUID(),
+            null, start, new Vec3(1, 0, 0), 1);
+        require(level.addFreshEntity(bolt), "bolt spawn");
+        SpellExecutor.begin(program, bolt.context(SpellPhase.MANIFESTATION));
+        var impulse = orb(SpellParser.parse("SELF BLAST DAMPEN"), 6);
+        require(Math.abs(impulse.getDeltaMovement().length() - .2675) < 1.0e-6, "dampened impulse");
+        impulse.discard();
+    }
+
+    private static SpellOrbEntity orb(SpellProgram program, double z) {
+        var orb = SpellOrbEntity.create(level, program, player.getUUID(), UUID.randomUUID(), null,
+            start.add(0, 0, z), new Vec3(1, 0, 0), 1);
+        require(level.addFreshEntity(orb), "orb spawn");
+        SpellExecutor.begin(program, orb.context(SpellPhase.MANIFESTATION));
+        return orb;
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void tick(TickEvent.LevelTickEvent event) {
+        if (level == null || event.level != level || event.phase != TickEvent.Phase.END) return;
+        long ticks = level.getGameTime() - began;
+        try {
+            if (ticks == 3) {
+                require(moving.getX() > start.x && moving.getY() > start.y, "timer should travel");
+                require(Math.abs(held.getX() - start.x) < 1.0e-6, "delay drifted");
+                require(!bolt.isRemoved() && bolt.getDeltaMovement().x < 0 && bolt.getX() < wall.getX(), "rebound");
+                require(LinkRuntime.memberCount(level) == 1, "impact continuation");
+                bolt.discard();
+                require(LinkRuntime.memberCount(level) == 0, "link cleanup");
+            }
+            if (ticks == 9) {
+                require(moving.getDeltaMovement().y < 0, "timed sink");
+                require(held.getDeltaMovement().y > 0, "delay release");
+                require(held.appearance() == ManifestationAppearance.TIMED, "timer follows hold");
+            }
+            if (ticks >= 11) {
+                require(moving.isRemoved() && held.isRemoved(), "terminal timer expiry");
+                require(DelayedSpellRuntime.continuationCount(level, moving.castId()) == 0, "queue cleanup");
+                var server = level.getServer();
+                level.setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
+                server.getPlayerList().remove(player);
+                channel.finishAndReleaseAll();
+                level = null;
+                RealityUnfolded.LOGGER.info("[RU SERVER TEST] PASS");
+                server.halt(false);
+            }
+        } catch (Throwable error) {
+            fail(error);
+        }
+    }
+
+    private static void require(boolean pass, String reason) {
+        if (!pass) throw new AssertionError(reason);
+    }
+
+    private static void fail(Throwable error) {
+        RealityUnfolded.LOGGER.error("[RU SERVER TEST] FAILED", error);
+        if (level != null) level.getServer().halt(false);
+        level = null;
+    }
+}
