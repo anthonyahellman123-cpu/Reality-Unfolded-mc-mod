@@ -36,7 +36,7 @@ public final class VisualSpellDraft {
     public void append(SpellWordId word) {
         if (nodes.size() >= MAX_GLYPHS) return;
         SpellWordPresentation presentation = WordRegistry.presentation(word);
-        int argument = presentation.parameter() == null ? (word == SpellWordId.SPLIT ? 2 : 0)
+        int argument = presentation.parameter() == null ? 0
             : presentation.parameter().defaultValue();
         nodes.add(new GlyphNode(word, argument));
     }

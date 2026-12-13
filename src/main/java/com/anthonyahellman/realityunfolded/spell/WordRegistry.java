@@ -72,7 +72,8 @@ public final class WordRegistry {
         register(SpellWordId.AMPLIFY, new AmplifyWord(), "Amplify", "▲", "MODIFIER",
             "Doubles the preceding compatible word's power.");
         register(SpellWordId.SPLIT, new SplitWord(), "Split", "⑂", "FLOW",
-            "Duplicates every compatible manifestation: 1→2→4.");
+            "Split the form into siblings. Each runs the following words and pays its own upkeep.",
+            new SpellWordPresentation.ParameterSpec(2, 16, 2, 1, "forms"));
         register(SpellWordId.LINK, new LinkWord(), "Link", "∞", "FLOW",
             "Links compatible manifestations in this cast.");
         register(SpellWordId.HOME, new HomeWord(), "Home", "⌖", "MOTION",

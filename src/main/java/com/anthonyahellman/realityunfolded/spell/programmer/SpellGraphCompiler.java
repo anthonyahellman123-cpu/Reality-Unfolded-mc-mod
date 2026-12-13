@@ -80,10 +80,7 @@ public final class SpellGraphCompiler {
 
     private static void validateArgument(SpellGraphDraft.Node node) throws SpellValidationException {
         var parameter = WordRegistry.presentation(node.word()).parameter();
-        if (node.word() == SpellWordId.SPLIT && node.integerArgument() != 2) {
-            throw new SpellValidationException("Visual SPLIT must use safe ×2 semantics");
-        }
-        if (parameter == null && node.word() != SpellWordId.SPLIT && node.integerArgument() != 0) {
+        if (parameter == null && node.integerArgument() != 0) {
             throw new SpellValidationException(node.word() + " does not accept a parameter");
         }
         if (parameter != null && (node.integerArgument() < parameter.minimum()

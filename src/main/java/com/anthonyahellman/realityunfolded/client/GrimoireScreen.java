@@ -208,7 +208,7 @@ public final class GrimoireScreen extends Screen {
     }
 
     private void adjustParameter(int direction) {
-        graph.adjustParameter(selectedNode, direction);
+        graph.adjustParameter(selectedNode, direction, hasShiftDown());
         updateInspectorControls();
     }
 
@@ -231,6 +231,21 @@ public final class GrimoireScreen extends Screen {
         deleteButton.visible = selected;
         parameterMinusButton.visible = parameterized;
         parameterPlusButton.visible = parameterized;
+        if (parameterized) {
+            var word = WordRegistry.presentation(node.word());
+            var spec = word.parameter();
+            int value = node.integerArgument();
+            parameterMinusButton.active = value > spec.minimum();
+            parameterPlusButton.active = value < spec.maximum();
+            String previous = word.parameterLabel(Math.max(spec.minimum(), value - spec.step()));
+            String next = word.parameterLabel(Math.min(spec.maximum(), value + spec.step()));
+            parameterMinusButton.setMessage(Component.literal("− " + trim(previous, 72)));
+            parameterPlusButton.setMessage(Component.literal("+ " + trim(next, 76)));
+            var hint = spec.step() > 1 ? net.minecraft.client.gui.components.Tooltip.create(
+                Component.literal("Hold Shift to adjust by one tick")) : null;
+            parameterMinusButton.setTooltip(hint);
+            parameterPlusButton.setTooltip(hint);
+        }
     }
 
     public void acceptServerState(GrimoireStatePacket state) {
@@ -489,9 +504,12 @@ public final class GrimoireScreen extends Screen {
             SpellWordPresentation presentation = WordRegistry.presentation(node.word());
             graphics.drawString(font, presentation.glyph() + " " + trim(presentation.displayName(), w - 20),
                 x + 7, y + 7, 0xFFF3ECFF, false);
-            String detail = node.legacyTargeting() ? "Legacy targeting" : presentation.hasPlayerParameter() ? presentation.parameterLabel(node.integerArgument())
-                : presentation.subcategory();
-            graphics.drawString(font, trim(detail, w - 16), x + 7, y + 20, 0xFFB7A5CE, false);
+            if (h >= 31 && w >= 60) {
+                String detail = node.legacyTargeting() ? "Legacy targeting"
+                    : presentation.hasPlayerParameter() ? presentation.parameterLabel(node.integerArgument())
+                    : presentation.subcategory();
+                graphics.drawString(font, trim(detail, w - 16), x + 7, y + 20, 0xFFB7A5CE, false);
+            }
             Point input = inputPoint(node);
             graphics.fill(input.x() - PORT_RADIUS, input.y() - PORT_RADIUS, input.x() + PORT_RADIUS,
                 input.y() + PORT_RADIUS, 0xFF7B6B91);
@@ -545,7 +563,10 @@ public final class GrimoireScreen extends Screen {
         y += 14;
         if (word.hasPlayerParameter()) {
             String parameter = word.parameterLabel(node.integerArgument());
-            graphics.drawString(font, "PARAMETER: " + parameter, textX, y, 0xFFE4D5F7, false);
+            graphics.drawString(font, parameter, textX, y, 0xFFE4D5F7, false);
+            if (word.parameter().step() > 1) {
+                graphics.drawString(font, "Shift ±1 tick", textX + 90, y, 0xFFAA98BD, false);
+            }
             y += 14;
         }
 

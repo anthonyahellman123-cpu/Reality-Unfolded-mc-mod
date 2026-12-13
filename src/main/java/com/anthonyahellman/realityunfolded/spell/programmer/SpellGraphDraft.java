@@ -26,9 +26,8 @@ public final class SpellGraphDraft {
 
     public Node add(SpellWordId word, int x, int y) {
         if (nodes.size() >= MAX_NODES) return null;
-        int argument = word == SpellWordId.SPLIT ? 2 : 0;
         var parameter = WordRegistry.presentation(word).parameter();
-        if (parameter != null) argument = parameter.defaultValue();
+        int argument = parameter == null ? 0 : parameter.defaultValue();
         int id = allocateId();
         Node node = new Node(id, word, argument, clampCoordinate(x), clampCoordinate(y));
         nodes.add(node);
@@ -63,13 +62,17 @@ public final class SpellGraphDraft {
     }
 
     public void adjustParameter(int id, int direction) {
+        adjustParameter(id, direction, false);
+    }
+
+    public void adjustParameter(int id, int direction, boolean fine) {
         for (int i = 0; i < nodes.size(); i++) {
             Node node = nodes.get(i);
             if (node.id() != id) continue;
             var parameter = WordRegistry.presentation(node.word()).parameter();
             if (parameter == null) return;
             int argument = Math.max(parameter.minimum(), Math.min(parameter.maximum(),
-                node.integerArgument() + Integer.compare(direction, 0) * parameter.step()));
+                node.integerArgument() + Integer.compare(direction, 0) * (fine ? 1 : parameter.step())));
             nodes.set(i, new Node(id, node.word(), argument, node.x(), node.y(), node.legacyTargeting()));
             return;
         }

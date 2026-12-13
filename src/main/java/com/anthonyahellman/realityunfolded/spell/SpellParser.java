@@ -8,8 +8,6 @@ import java.util.regex.Pattern;
 
 public final class SpellParser {
     private static final Pattern ARGUMENT = Pattern.compile("([A-Z_]+)\\(([-+]?\\d+)\\)");
-    private static final int MAX_SPLIT_CHILDREN = 16;
-    private static final int DEFAULT_SPLIT_CHILDREN = 2;
 
     private SpellParser() {}
 
@@ -39,12 +37,10 @@ public final class SpellParser {
             }
 
             var parameter = WordRegistry.presentation(word).parameter();
-            if (word == SpellWordId.SPLIT) {
-                if (!matcher.matches()) argument = DEFAULT_SPLIT_CHILDREN;
-                if (argument < 2 || argument > MAX_SPLIT_CHILDREN) {
-                    throw new SpellValidationException("SPLIT child count must be from 2 to " + MAX_SPLIT_CHILDREN);
+            if (parameter != null) {
+                if (word == SpellWordId.VELOCITY && matcher.matches() && argument < 0) {
+                    throw new SpellValidationException("Use VELOCITY to read motion or VELOCITY(0) through VELOCITY(40)");
                 }
-            } else if (parameter != null) {
                 if (!matcher.matches() && word.isTimed()) {
                     throw new SpellValidationException(word + " requires ticks, for example " + word + "(20)");
                 }
