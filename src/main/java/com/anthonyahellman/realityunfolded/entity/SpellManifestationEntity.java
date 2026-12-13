@@ -68,6 +68,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     @Nullable private TravelPath path;
     @Nullable private Convergence route;
     @Nullable private ImpactGuidance impactGuidance;
+    private long impactGuidanceStart;
     @Nullable private ImpactVolley volley;
     private boolean bouncing;
     private boolean avoiding;
@@ -150,7 +151,8 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         Vec3 start = position();
         boolean reverse = !delayed && path != null && path.returning();
         boolean guided = !delayed && !reverse && route != null;
-        boolean pursuing = !delayed && !reverse && !guided && impactGuidance != null;
+        boolean pursuing = !delayed && !reverse && !guided && impactGuidance != null
+            && level().getGameTime() >= impactGuidanceStart;
         if (reverse) {
             Vec3 step = path.step(start);
             setDeltaMovement(step != null ? step : Vec3.ZERO);
@@ -186,7 +188,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
                 hasImpulse = true;
             }
         }
-        if (!delayed && !reverse && !guided && !pursuing && avoiding && !level().isClientSide()) {
+        if (!delayed && !reverse && !guided && impactGuidance == null && avoiding && !level().isClientSide()) {
             if (detour == null) {
                 detour = WallDetour.find(start, getDeltaMovement(), this::clearSegment);
                 if (detour != null) syncAppearance();
@@ -339,6 +341,8 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         homing = false;
         homingTargetId = null;
         legacyHomeFallback = false;
+        // Some peers have already moved this tick. Lock now, steer everyone from the next tick.
+        impactGuidanceStart = level().getGameTime() + 1;
         impactGuidance = next;
         syncAppearance();
         return true;
