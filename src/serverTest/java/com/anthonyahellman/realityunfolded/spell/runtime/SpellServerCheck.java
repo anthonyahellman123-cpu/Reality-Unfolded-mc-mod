@@ -2,6 +2,7 @@ package com.anthonyahellman.realityunfolded.spell.runtime;
 
 import com.anthonyahellman.realityunfolded.RealityUnfolded;
 import com.anthonyahellman.realityunfolded.entity.*;
+import com.anthonyahellman.realityunfolded.mana.ManaData;
 import com.anthonyahellman.realityunfolded.spell.*;
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -33,6 +34,8 @@ public final class SpellServerCheck {
     private static SpellOrbEntity moving, held;
     private static SpellBoltEntity bolt;
     private static long began;
+    private static UUID linkedCast;
+    private static boolean checkedRebound, checkedResume;
 
     private SpellServerCheck() {}
 
@@ -56,7 +59,7 @@ public final class SpellServerCheck {
             player.teleportTo(start.x, start.y - 2, start.z - 4);
             player.setNoGravity(true);
             level.setBlockAndUpdate(wall, Blocks.DIAMOND_ORE.defaultBlockState());
-            spatialChecks(origin);
+            spatialChecks();
             flightChecks();
             began = level.getGameTime();
         } catch (Throwable error) {
@@ -64,7 +67,7 @@ public final class SpellServerCheck {
         }
     }
 
-    private static void spatialChecks(BlockPos origin) throws Exception {
+    private static void spatialChecks() throws Exception {
         UUID id = UUID.randomUUID();
         var base = new SpellExecutionContext(level, player.getUUID(), id, id, null, SpellPhase.CAST,
             start, null, null, null, null, null, null, false, false, 1, SpellExecutionContext.Focus.ORIGIN);
@@ -135,13 +138,28 @@ public final class SpellServerCheck {
                 require(LinkRuntime.memberCount(level) == 1, "impact continuation");
                 bolt.discard();
                 require(LinkRuntime.memberCount(level) == 0, "link cleanup");
+                checkedRebound = true;
+                double before = ManaData.get(player).current();
+                var cast = SpellCastService.cast(player, "ORB SPLIT LINK SUSTAIN TIMER(6)");
+                linkedCast = cast.castId();
+                require(LinkRuntime.memberCount(level) == 2, "linked split siblings");
+                require(DelayedSpellRuntime.continuationCount(level, linkedCast) == 2, "both children scheduled");
+                double debit = before - ManaData.get(player).current();
+                require(cast.manaCost() == 32 && Math.abs(debit - 36) < 1.0e-6, "upkeep must be paid per child");
             }
             if (ticks == 9) {
                 require(moving.getDeltaMovement().y < 0, "timed sink");
                 require(held.getDeltaMovement().y > 0, "delay release");
                 require(held.appearance() == ManifestationAppearance.TIMED, "timer follows hold");
+                require(LinkRuntime.memberCount(level) == 0, "linked timer cleanup");
+                require(DelayedSpellRuntime.continuationCount(level, linkedCast) == 0, "children left queued");
+                long expiries = SpellTrace.latest(player.getUUID()).stream()
+                    .filter(line -> line.endsWith("TIMER expired")).count();
+                require(expiries == 2, "trace lost a sibling expiry");
+                checkedResume = true;
             }
             if (ticks >= 11) {
+                require(checkedRebound && checkedResume, "missed an earlier test phase");
                 require(moving.isRemoved() && held.isRemoved(), "terminal timer expiry");
                 require(DelayedSpellRuntime.continuationCount(level, moving.castId()) == 0, "queue cleanup");
                 var server = level.getServer();
