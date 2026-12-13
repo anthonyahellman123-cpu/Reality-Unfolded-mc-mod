@@ -8,8 +8,13 @@ import com.anthonyahellman.realityunfolded.network.ModNetwork;
 import com.anthonyahellman.realityunfolded.spell.SpellValidationException;
 import net.minecraft.network.chat.Component;
 import com.anthonyahellman.realityunfolded.spell.SpellExecutionContext;
+import com.anthonyahellman.realityunfolded.spell.SpellDebug;
 import com.anthonyahellman.realityunfolded.spell.SpellExecutor;
 import com.anthonyahellman.realityunfolded.spell.SpellProgram;
+import com.anthonyahellman.realityunfolded.spell.SpellWordId;
+import com.anthonyahellman.realityunfolded.spell.SpellNode;
+import com.anthonyahellman.realityunfolded.spell.WordRegistry;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -28,10 +33,9 @@ import java.util.WeakHashMap;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
-/** Bounded server-owned continuation scheduler for DELAY. */
+/** Bounded server-owned continuation scheduler for DELAY and TIMER. */
 @Mod.EventBusSubscriber(modid = RealityUnfolded.MOD_ID)
 public final class DelayedSpellRuntime {
-    public static final int MAX_DELAY_TICKS = 200;
     public static final int MAX_LEVEL_CONTINUATIONS = 256;
     public static final int MAX_CAST_CONTINUATIONS = 32;
     private static final int MAX_RESUMES_PER_LEVEL_TICK = 32;
@@ -39,8 +43,13 @@ public final class DelayedSpellRuntime {
 
     private DelayedSpellRuntime() {}
 
-    public static synchronized boolean schedule(SpellProgram program, List<Integer> nodes,
-                                                SpellExecutionContext context, int delayTicks) {
+    public static synchronized boolean schedule(SpellProgram program, SpellNode node,
+                                                SpellExecutionContext context) {
+        int delayTicks = node.integerArgument();
+        if (!node.word().isTimed() || delayTicks < WordRegistry.TICKS.minimum()
+            || delayTicks > WordRegistry.TICKS.maximum()) return false;
+        boolean timer = node.word() == SpellWordId.TIMER;
+        List<Integer> nodes = node.next();
         SpellManifestationEntity manifestation = context.manifestation();
         if (manifestation != null && (manifestation.isRemoved()
             || context.level().getEntity(manifestation.getUUID()) != manifestation)) return false;
@@ -48,7 +57,7 @@ public final class DelayedSpellRuntime {
         long castCount = levelContinuations.stream()
             .filter(continuation -> continuation.context.castId().equals(context.castId())).count();
         if (levelContinuations.size() >= MAX_LEVEL_CONTINUATIONS || castCount >= MAX_CAST_CONTINUATIONS) {
-            RealityUnfolded.LOGGER.warn("[RU SPELL] DELAY_REJECTED cast={} levelCount={} castCount={}",
+            RealityUnfolded.LOGGER.warn("[RU SPELL] SCHEDULE_REJECTED cast={} levelCount={} castCount={}",
                 context.castId(), levelContinuations.size(), castCount);
             return false;
         }
@@ -72,13 +81,17 @@ public final class DelayedSpellRuntime {
                 ModNetwork.syncMana(payer);
             }
         }
-        int safeDelay = Math.max(1, Math.min(MAX_DELAY_TICKS, delayTicks));
+        // A spent collision has no remaining travel. Keep it still until its effect fires.
+        boolean hold = !timer || (manifestation != null && manifestation.impactSpent());
         CONTINUATIONS.computeIfAbsent(context.level(), ignored -> new ArrayList<>())
-            .add(new Continuation(context.level().getGameTime() + safeDelay,
-                program, List.copyOf(nodes), context.delayed()));
-        if (manifestation != null) manifestation.suspendForDelay();
-        RealityUnfolded.LOGGER.info("[RU SPELL] CONTINUATION_SUSPENDED cast={} branch={} ticks={} nodes={}",
-            context.castId(), context.branchId(), safeDelay, nodes);
+            .add(new Continuation(context.level().getGameTime() + delayTicks,
+                program, List.copyOf(nodes), timer ? context : context.delayed(), timer, hold));
+        if (manifestation != null) {
+            if (hold) manifestation.suspendForDelay();
+            if (timer) manifestation.setTimerPending(true);
+        }
+        RealityUnfolded.LOGGER.info("[RU SPELL] CONTINUATION_SUSPENDED cast={} branch={} word={} ticks={} nodes={}",
+            context.castId(), context.branchId(), node.word(), delayTicks, nodes);
         return true;
     }
 
@@ -121,9 +134,31 @@ public final class DelayedSpellRuntime {
         }
         RealityUnfolded.LOGGER.info("[RU SPELL] CONTINUATION_RESUMED cast={} branch={} nodes={}",
             context.castId(), context.branchId(), continuation.nodes);
-        if (manifestation != null && CONTINUATIONS.getOrDefault(context.level(), List.of()).stream()
-            .noneMatch(pending -> pending.context.manifestation() == manifestation)) {
-            manifestation.resumeFromDelay();
+        if (manifestation != null) {
+            boolean stillHeld = false;
+            boolean stillTimed = false;
+            for (Continuation other : CONTINUATIONS.getOrDefault(context.level(), List.of())) {
+                if (other.context.manifestation() != manifestation) continue;
+                stillHeld |= other.hold;
+                stillTimed |= other.timer;
+            }
+            if (!stillHeld) manifestation.resumeFromDelay();
+            manifestation.setTimerPending(stillTimed);
+            if (continuation.timer && continuation.nodes.isEmpty()) {
+                manifestation.discard();
+                return;
+            }
+            if (continuation.timer && !continuation.hold) {
+                context = context.afterTravel(manifestation.position());
+            }
+        }
+        // A remote capture must not load its old chunk at dispatch.
+        BlockPos origin = BlockPos.containing(context.position());
+        if (!context.level().isInWorldBounds(origin) || !context.level().hasChunkAt(origin)
+            || (context.blockTarget() != null && !context.level().hasChunkAt(context.blockTarget()))) {
+            SpellDebug.termination(context, "scheduled position is unavailable");
+            if (manifestation != null) manifestation.discardAfterImpactIfReady();
+            return;
         }
         // A previously captured target can die, unload or change dimensions.
         if (context.entityTarget() != null && (!context.entityTarget().isAlive()
@@ -203,5 +238,5 @@ public final class DelayedSpellRuntime {
     }
 
     private record Continuation(long dueTick, SpellProgram program, List<Integer> nodes,
-                                SpellExecutionContext context) {}
+                                SpellExecutionContext context, boolean timer, boolean hold) {}
 }

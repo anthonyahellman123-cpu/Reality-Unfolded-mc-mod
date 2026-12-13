@@ -59,6 +59,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     private int verticalTravel;
     private int[] impactContinuations = new int[0];
     private boolean delayed;
+    private boolean timerPending;
     private boolean orphanedDelay;
     private boolean impactSpent;
     private ManifestationLifetime lifetime = new ManifestationLifetime(0);
@@ -128,7 +129,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
             clientParticles();
         } else if (level() instanceof ServerLevel serverLevel) {
             LinkRuntime.tickVisuals(serverLevel, this);
-            if (lifetime.tick(delayed || sustain.active(), maximumLifetimeTicks())) {
+            if (lifetime.tick(delayed || timerPending || sustain.active(), maximumLifetimeTicks())) {
                 SpellDebug.termination(context(SpellPhase.MANIFESTATION), "manifestation lifetime expired");
                 discard();
             }
@@ -206,6 +207,12 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         if (!ManaData.get(payer).consume(cost)) return false;
         ModNetwork.syncMana(payer);
         return true;
+    }
+
+    public final boolean impactSpent() { return impactSpent; }
+
+    public final void setTimerPending(boolean pending) {
+        timerPending = pending;
     }
 
     public final void suspendForDelay() {
@@ -361,6 +368,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         tag.putInt("vertical_travel", verticalTravel);
         tag.putIntArray("impact_continuations", impactContinuations);
         tag.putBoolean("delayed", delayed);
+        tag.putBoolean("timer_pending", timerPending);
         tag.putBoolean("impact_spent", impactSpent);
         tag.putInt("active_lifetime_ticks", lifetime.activeTicks());
         tag.putBoolean("sustain_active", sustain.active());
@@ -388,7 +396,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         impactContinuations = tag.getIntArray("impact_continuations");
         delayed = tag.getBoolean("delayed");
         impactSpent = tag.getBoolean("impact_spent");
-        orphanedDelay = delayed;
+        orphanedDelay = delayed || tag.getBoolean("timer_pending");
         lifetime = new ManifestationLifetime(tag.getInt("active_lifetime_ticks"));
         sustain = new SustainClock(tag.getBoolean("sustain_active"), tag.getInt("sustain_paid_ticks"));
         storedDelayMotion = new Vec3(tag.getDouble("delay_motion_x"), tag.getDouble("delay_motion_y"),

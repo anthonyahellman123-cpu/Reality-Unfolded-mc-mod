@@ -9,6 +9,8 @@ import java.util.Map;
 import java.util.Set;
 
 public final class WordRegistry {
+    public static final SpellWordPresentation.ParameterSpec TICKS =
+        new SpellWordPresentation.ParameterSpec(1, 200, 20, 5, "ticks");
     private static final Map<SpellWordId, SpellWord> WORDS = new EnumMap<>(SpellWordId.class);
     private static final Map<SpellWordId, SpellWordPresentation> PRESENTATIONS =
         new EnumMap<>(SpellWordId.class);
@@ -72,7 +74,9 @@ public final class WordRegistry {
             "Negates the current boolean condition.");
         register(SpellWordId.DELAY, new DelayWord(), "Delay", "◷", "FLOW",
             "Suspends this branch and resumes it after server ticks.",
-            new SpellWordPresentation.ParameterSpec(1, 200, 20, 5, "ticks"));
+            TICKS);
+        register(SpellWordId.TIMER, new DelayWord(), "Timer", "◴", "FLOW",
+            "Runs the next words after N ticks while a form travels. Ends the form if last.", TICKS);
         register(SpellWordId.RELEASE, new ReleaseWord(), "Release", "▷", "FLOW",
             "Consumes an available delayed-release boundary.");
         register(SpellWordId.ACCELERATE, new AccelerateWord(), "Accelerate", "»", "MOTION",

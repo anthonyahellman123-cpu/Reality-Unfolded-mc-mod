@@ -10,7 +10,7 @@ import java.util.Set;
 /**
  * Provisional conservative prepayment for the current finite spell runtime.
  * A quote is based on executable edges, never the source string or client data.
- * Cycles through DELAY may prepay one finite segment at a time.
+ * Cycles through DELAY or TIMER may prepay one finite segment at a time.
  */
 public final class SpellManaCost {
     private SpellManaCost() {}
@@ -37,12 +37,12 @@ public final class SpellManaCost {
                     if (id == SpellProgram.TERMINAL || !visited.add(id)) continue;
                     SpellNode node = program.node(id);
                     if (node == null) throw new SpellValidationException("Mana quote references missing node " + id);
-                    if (node.word() == SpellWordId.DELAY) quoteRoots(program, node.next(), true);
+                    if (node.word().isTimed()) quoteRoots(program, node.next(), true);
                     nodes.addAll(node.next());
                 }
                 return new Plan(Math.max(1, initial), true);
             } catch (CycleDetected invalid) {
-                throw new SpellValidationException("Cycle requires a paid DELAY boundary on every repeating path");
+                throw new SpellValidationException("Cycle requires a paid DELAY or TIMER boundary on every repeating path");
             }
         }
     }
@@ -65,7 +65,7 @@ public final class SpellManaCost {
         }
     }
 
-    private static int quoteRoots(SpellProgram program, java.util.List<Integer> roots, boolean stopAtDelay)
+    private static int quoteRoots(SpellProgram program, java.util.List<Integer> roots, boolean stopAtTimedWord)
         throws SpellValidationException {
         Map<Integer, Integer> totals = new HashMap<>();
         Set<Integer> active = new HashSet<>();
@@ -82,7 +82,7 @@ public final class SpellManaCost {
                     throw new CycleDetected();
                 }
                 pending.push(new Visit(id, true));
-                if (!(stopAtDelay && node.word() == SpellWordId.DELAY)) {
+                if (!(stopAtTimedWord && node.word().isTimed())) {
                     for (int child : node.next()) pending.push(new Visit(child, false));
                 }
                 continue;
@@ -94,13 +94,14 @@ public final class SpellManaCost {
             double scale = Math.pow(Math.max(1.0D, power), 2);
             double own = WordRegistry.presentation(node.word()).manaCost() * scale;
             double downstream = 0;
-            for (int child : stopAtDelay && node.word() == SpellWordId.DELAY ? java.util.List.<Integer>of() : node.next()) {
+            for (int child : stopAtTimedWord && node.word().isTimed() ? java.util.List.<Integer>of() : node.next()) {
                 int cost = child == SpellProgram.TERMINAL ? 0 : totals.get(child);
                 downstream = node.word() == SpellWordId.IF ? Math.max(downstream, cost) : downstream + cost;
             }
-            if (node.word() == SpellWordId.DELAY) {
-                if (node.integerArgument() < 1 || node.integerArgument() > 200) {
-                    throw new SpellValidationException("Invalid delay for mana quote");
+            if (node.word().isTimed()) {
+                if (node.integerArgument() < WordRegistry.TICKS.minimum()
+                    || node.integerArgument() > WordRegistry.TICKS.maximum()) {
+                    throw new SpellValidationException("Invalid " + node.word() + " duration for mana quote");
                 }
                 own += Math.ceil(node.integerArgument() / 20.0D);
             }

@@ -92,6 +92,15 @@ public record SpellExecutionContext(
             blockTarget, blockFace, entityQuery, null, true, releaseAvailable, focus);
     }
 
+    /** TIMER samples travel at dispatch. Captures stay fixed and implicit cast aim expires. */
+    public SpellExecutionContext afterTravel(Vec3 current) {
+        if (focus == Focus.POINT) return this;
+        boolean keepBlock = focus == Focus.TARGET;
+        return copy(branchId, parentBranchId, SpellPhase.MANIFESTATION, current, manifestation,
+            entityTarget, keepBlock ? blockTarget : null, keepBlock ? blockFace : null,
+            entityQuery, condition, sensing, releaseAvailable, focus);
+    }
+
     public SpellExecutionContext delayed() {
         return copy(branchId, parentBranchId, SpellPhase.DELAYED, position, manifestation, entityTarget,
             blockTarget, blockFace, entityQuery, condition, sensing, true, focus);

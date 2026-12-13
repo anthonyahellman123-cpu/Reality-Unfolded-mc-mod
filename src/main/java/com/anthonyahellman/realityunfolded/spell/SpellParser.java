@@ -10,7 +10,6 @@ public final class SpellParser {
     private static final Pattern ARGUMENT = Pattern.compile("([A-Z_]+)\\(([-+]?\\d+)\\)");
     private static final int MAX_SPLIT_CHILDREN = 16;
     private static final int DEFAULT_SPLIT_CHILDREN = 2;
-    private static final int MAX_DELAY_TICKS = 200;
 
     private SpellParser() {}
 
@@ -34,18 +33,19 @@ public final class SpellParser {
                 throw new SpellValidationException("Unknown word: " + raw);
             }
 
-            if (matcher.matches() && word != SpellWordId.SPLIT && word != SpellWordId.DELAY) {
+            if (matcher.matches() && word != SpellWordId.SPLIT && !word.isTimed()) {
                 throw new SpellValidationException(word + " does not accept an integer argument");
             }
             if (!matcher.matches() && word == SpellWordId.SPLIT) argument = DEFAULT_SPLIT_CHILDREN;
-            if (!matcher.matches() && word == SpellWordId.DELAY) {
-                throw new SpellValidationException("DELAY requires ticks, for example DELAY(20)");
+            if (!matcher.matches() && word.isTimed()) {
+                throw new SpellValidationException(word + " requires ticks, for example " + word + "(20)");
             }
             if (word == SpellWordId.SPLIT && (argument < 2 || argument > MAX_SPLIT_CHILDREN)) {
                 throw new SpellValidationException("SPLIT child count must be from 2 to " + MAX_SPLIT_CHILDREN);
             }
-            if (word == SpellWordId.DELAY && (argument < 1 || argument > MAX_DELAY_TICKS)) {
-                throw new SpellValidationException("DELAY must be from 1 to " + MAX_DELAY_TICKS + " ticks");
+            if (word.isTimed() && (argument < WordRegistry.TICKS.minimum() || argument > WordRegistry.TICKS.maximum())) {
+                throw new SpellValidationException(word + " must be from " + WordRegistry.TICKS.minimum()
+                    + " to " + WordRegistry.TICKS.maximum() + " ticks");
             }
 
             MutableNode node = new MutableNode(nodes.size(), word, argument);

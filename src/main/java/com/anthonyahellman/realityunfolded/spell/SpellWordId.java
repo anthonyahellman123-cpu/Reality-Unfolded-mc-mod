@@ -40,12 +40,17 @@ public enum SpellWordId {
     AIR(false),
     LAND(false),
     ORE(false),
-    DETECT(false);
+    DETECT(false),
+    TIMER(false);
 
     private final boolean acceptsPower;
 
     SpellWordId(boolean acceptsPower) {
         this.acceptsPower = acceptsPower;
+    }
+
+    public boolean isTimed() {
+        return this == DELAY || this == TIMER;
     }
 
     public boolean acceptsPower() {
