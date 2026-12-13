@@ -50,6 +50,8 @@ public final class WordRegistry {
             "Defers following words until impact.");
         register(SpellWordId.EXPLOSION, new ExplosionWord(), "Explosion", "✦", "EFFECT",
             "Releases a damaging blast.");
+        register(SpellWordId.DAMPEN, new AmplifyWord(), "Dampen", "▼", "MODIFIER",
+            "Quarters the preceding operation's power with a smaller mana reduction.");
         register(SpellWordId.AMPLIFY, new AmplifyWord(), "Amplify", "▲", "MODIFIER",
             "Doubles the preceding compatible word's power.");
         register(SpellWordId.SPLIT, new SplitWord(), "Split", "⑂", "FLOW",
@@ -146,7 +148,7 @@ public final class WordRegistry {
                                                        SpellWordPresentation.ParameterSpec parameter,
                                                        List<SpellPort> outputs) {
         return new SpellWordPresentation(id, displayName, glyph, category, subcategory(category),
-            description, outputs, forces(category), manaCost(category), parameter);
+            description, outputs, forces(category), id == SpellWordId.DAMPEN ? 0 : manaCost(category), parameter);
     }
 
     private static String subcategory(String category) {

@@ -86,7 +86,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         casterId = caster;
         castId = cast;
         parentManifestationId = parent;
-        basePower = Math.max(0.01D, power);
+        basePower = Math.max(Double.MIN_NORMAL, power);
         setPos(position);
         Vec3 safeDirection = direction.lengthSqr() < 0.0001D ? new Vec3(0, 0, 1) : direction.normalize();
         setDeltaMovement(safeDirection.scale(speed));

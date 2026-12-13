@@ -3,7 +3,6 @@ package com.anthonyahellman.realityunfolded.spell.programmer;
 import com.anthonyahellman.realityunfolded.spell.*;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -95,13 +94,24 @@ public final class SpellGraphCompiler {
 
     private static Map<Integer, Double> compiledPowers(SpellGraphDraft graph) {
         Map<Integer, Double> powers = new HashMap<>();
-        for (SpellGraphDraft.Node node : graph.nodes()) powers.put(node.id(), 1.0D);
-        for (SpellGraphDraft.Node amplifier : graph.nodes()) {
-            if (amplifier.word() != SpellWordId.AMPLIFY) continue;
-            graph.edges().stream().filter(edge -> edge.to() == amplifier.id())
-                .map(edge -> graph.node(edge.from())).filter(node -> node != null && node.word().acceptsPower())
-                .min(Comparator.comparingInt(SpellGraphDraft.Node::id))
-                .ifPresent(target -> powers.put(target.id(), powers.get(target.id()) * 2.0D));
+        // Trace each executable source forward along its sole NEXT port. A joined suffix
+        // applies to every path reaching it, regardless of node ids or creation order.
+        Map<Integer, Integer> next = new HashMap<>();
+        for (SpellGraphDraft.Edge edge : graph.edges()) {
+            if (edge.port() == SpellPort.NEXT) next.put(edge.from(), edge.to());
+        }
+        for (SpellGraphDraft.Node start : graph.nodes()) {
+            if (!start.word().acceptsPower()) continue;
+            double power = 1;
+            int cursor = start.id();
+            Set<Integer> seen = new HashSet<>();
+            while (next.containsKey(cursor) && seen.add(cursor)) {
+                cursor = next.get(cursor);
+                SpellWordId suffix = graph.node(cursor).word();
+                if (!suffix.isPowerModifier()) break;
+                power = suffix.modifyPower(power);
+            }
+            powers.put(start.id(), power);
         }
         return powers;
     }

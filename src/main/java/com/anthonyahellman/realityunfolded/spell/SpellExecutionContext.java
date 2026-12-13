@@ -62,9 +62,10 @@ public record SpellExecutionContext(
     }
 
     public SpellExecutionContext withManifestation(SpellManifestationEntity value) {
-        return copy(value.manifestationId(), value.parentManifestationId(), SpellPhase.MANIFESTATION,
-            value.position(), value, entityTarget, blockTarget, blockFace, entityQuery, condition,
-            sensing, releaseAvailable, focus == Focus.POINT ? Focus.ORIGIN : focus);
+        return new SpellExecutionContext(level, casterId, castId, value.manifestationId(),
+            value.parentManifestationId(), SpellPhase.MANIFESTATION, value.position(), value,
+            entityTarget, blockTarget, blockFace, entityQuery, condition, sensing, releaseAvailable,
+            value.spellPower(), focus == Focus.POINT ? Focus.ORIGIN : focus);
     }
 
     public SpellExecutionContext withEntityTarget(@Nullable Entity target) {

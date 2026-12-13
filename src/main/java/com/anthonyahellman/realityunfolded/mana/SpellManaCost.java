@@ -92,7 +92,11 @@ public final class SpellManaCost {
                 throw new SpellValidationException("Invalid spell power for mana quote");
             }
             double scale = Math.pow(Math.max(1.0D, power), 2);
-            double own = WordRegistry.presentation(node.word()).manaCost() * scale;
+            int base = WordRegistry.presentation(node.word()).manaCost();
+            // DAMPEN buys precision. Price falls by the fourth root of power, rounded per
+            // operation. Never discount unrelated downstream work or upkeep payments.
+            double own = power < 1 && node.word().acceptsPower()
+                ? Math.max(1, Math.round(base * Math.pow(power, .25))) : base * scale;
             double downstream = 0;
             for (int child : stopAtTimedWord && node.word().isTimed() ? java.util.List.<Integer>of() : node.next()) {
                 int cost = child == SpellProgram.TERMINAL ? 0 : totals.get(child);

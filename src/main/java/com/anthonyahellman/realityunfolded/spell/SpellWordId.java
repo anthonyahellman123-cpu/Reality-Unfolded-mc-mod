@@ -43,12 +43,25 @@ public enum SpellWordId {
     DETECT(false),
     TIMER(false),
     FLIGHT(false),
-    BOUNCE(false);
+    BOUNCE(false),
+    DAMPEN(false);
 
     private final boolean acceptsPower;
 
     SpellWordId(boolean acceptsPower) {
         this.acceptsPower = acceptsPower;
+    }
+
+    public boolean isPowerModifier() {
+        return this == AMPLIFY || this == DAMPEN;
+    }
+
+    public double modifyPower(double previous) {
+        return switch (this) {
+            case AMPLIFY -> previous * 2.0;
+            case DAMPEN -> previous * .25;
+            default -> throw new IllegalArgumentException("Expected a power modifier");
+        };
     }
 
     public boolean isTimed() {

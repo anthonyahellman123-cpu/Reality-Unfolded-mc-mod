@@ -50,8 +50,8 @@ public final class SpellParser {
 
             MutableNode node = new MutableNode(nodes.size(), word, argument);
             nodes.add(node);
-            if (word == SpellWordId.AMPLIFY) {
-                if (lastPowerTarget != null) lastPowerTarget.powerMultiplier *= 2.0D;
+            if (word.isPowerModifier()) {
+                if (lastPowerTarget != null) lastPowerTarget.powerMultiplier = word.modifyPower(lastPowerTarget.powerMultiplier);
             } else {
                 lastPowerTarget = word.acceptsPower() ? node : null;
             }
