@@ -4,5 +4,6 @@ public enum SpellPhase {
     CAST,
     MANIFESTATION,
     IMPACT,
+    RECIPIENT,
     DELAYED
 }

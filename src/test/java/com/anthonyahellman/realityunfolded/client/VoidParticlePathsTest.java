@@ -20,7 +20,7 @@ class VoidParticlePathsTest {
     private static SpellVisualPacket event(Kind kind) {
         return switch (kind) {
             case OUTWARD, INWARD -> new SpellVisualPacket(WORLD, kind, FROM, FROM, 4);
-            case DIRECTED -> new SpellVisualPacket(WORLD, kind, FROM, FROM.add(0, 1, 0), 0);
+            case DIRECTED, CHAIN -> new SpellVisualPacket(WORLD, kind, FROM, FROM.add(0, 1, 0), 0);
             case LINK -> new SpellVisualPacket(WORLD, kind, FROM, TO, 0, 512, 65000);
         };
     }
@@ -75,6 +75,14 @@ class VoidParticlePathsTest {
 
     private static double outboundRadius(List<Vec3> points) {
         return FROM.distanceTo(points.get(0));
+    }
+
+    @Test void aChainArcStartsAndEndsAtItsRecipientsEvenOnAVerticalJump() {
+        var start = points(Kind.CHAIN, 0);
+        var end = points(Kind.CHAIN, VoidParticlePaths.PULSE_TICKS - 1);
+        assertEquals(FROM, start.get(0));
+        assertEquals(0, event(Kind.CHAIN).to().distanceTo(end.get(3)), 1.0e-8);
+        assertTrue(points(Kind.CHAIN, VoidParticlePaths.PULSE_TICKS).isEmpty());
     }
 
     @Test void verticalDirectionalPushStaysNarrow() {

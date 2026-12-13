@@ -52,6 +52,12 @@ public record SpellExecutionContext(
         return entityQuery != null ? entityQuery : excludeCaster ? EntityQuery.entities().other() : null;
     }
 
+    /** A new recipient starts at its own position without authority over the incoming form. */
+    public SpellExecutionContext atRecipient(Entity target, EntityQuery query, Vec3 center) {
+        return copy(UUID.randomUUID(), branchId, SpellPhase.RECIPIENT, center, null, target, null, null,
+            query, true, sensing, releaseAvailable, Focus.TARGET);
+    }
+
     public SpellExecutionContext atPosition(Vec3 point) {
         return copy(branchId, parentBranchId, phase, point, manifestation, null, null, null,
             null, condition, sensing, releaseAvailable, Focus.POINT);

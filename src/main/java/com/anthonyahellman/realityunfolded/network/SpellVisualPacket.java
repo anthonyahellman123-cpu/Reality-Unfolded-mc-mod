@@ -17,7 +17,12 @@ public record SpellVisualPacket(ResourceLocation dimension, Kind kind, Vec3 from
         this(dimension, kind, from, to, radius, -1, -1);
     }
 
-    public enum Kind { LINK, OUTWARD, INWARD, DIRECTED }
+    public enum Kind { LINK, OUTWARD, INWARD, DIRECTED, CHAIN;
+
+        boolean hasEndpoint() {
+            return this == LINK || this == DIRECTED || this == CHAIN;
+        }
+    }
 
     public boolean near(Vec3 viewer, double distance) {
         Vec3 segment = to.subtract(from);
@@ -33,7 +38,7 @@ public record SpellVisualPacket(ResourceLocation dimension, Kind kind, Vec3 from
         buffer.writeDouble(packet.from.x);
         buffer.writeDouble(packet.from.y);
         buffer.writeDouble(packet.from.z);
-        if (packet.kind == Kind.LINK || packet.kind == Kind.DIRECTED) {
+        if (packet.kind.hasEndpoint()) {
             buffer.writeDouble(packet.to.x);
             buffer.writeDouble(packet.to.y);
             buffer.writeDouble(packet.to.z);
@@ -50,7 +55,7 @@ public record SpellVisualPacket(ResourceLocation dimension, Kind kind, Vec3 from
         ResourceLocation dimension = buffer.readResourceLocation();
         Kind kind = buffer.readEnum(Kind.class);
         Vec3 from = new Vec3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble());
-        if (kind == Kind.LINK || kind == Kind.DIRECTED) {
+        if (kind.hasEndpoint()) {
             Vec3 to = new Vec3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble());
             if (kind == Kind.LINK) {
                 return new SpellVisualPacket(dimension, kind, from, to, 0, buffer.readVarInt(), buffer.readVarInt());

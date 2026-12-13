@@ -28,6 +28,18 @@ public final class VoidParticlePaths {
                     dust.put(event.from().add(delta.scale(i / (double) steps)), i % 4 == 0 || i == steps);
                 }
             }
+            case CHAIN -> {
+                Vec3 delta = event.to().subtract(event.from());
+                Vec3 normal = delta.normalize().cross(new Vec3(0, 1, 0));
+                if (normal.lengthSqr() < .0001) normal = new Vec3(1, 0, 0);
+                normal = normal.normalize();
+                for (int i = 0; i < 4; i++) {
+                    double t = (age * 4 + i) / (PULSE_TICKS * 4.0 - 1);
+                    double offset = Math.sin(t * Math.PI) * Math.sin(3 * Math.PI * t)
+                        * Math.min(.21, delta.length() * .1);
+                    dust.put(event.from().add(delta.scale(t)).add(normal.scale(offset)), i == 3);
+                }
+            }
             case DIRECTED -> {
                 Vec3 forward = event.to().subtract(event.from()).normalize();
                 Vec3 axis = Math.abs(forward.y) > .95 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);

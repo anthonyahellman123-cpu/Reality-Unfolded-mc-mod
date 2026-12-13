@@ -8,6 +8,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import java.util.Set;
+import java.util.UUID;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import java.util.ArrayList;
 import net.minecraftforge.common.ForgeMod;
@@ -19,6 +22,8 @@ import java.util.List;
 public final class TargetResolver {
     public static final double QUERY_RADIUS = 32.0D;
     public static final int MAX_CANDIDATES = 64;
+
+    public static final double HOP_RADIUS = 8.0D;
 
     private TargetResolver() {}
 
@@ -36,6 +41,18 @@ public final class TargetResolver {
         AABB area = new AABB(context.position(), context.position()).inflate(QUERY_RADIUS);
         return context.level().getEntitiesOfClass(LivingEntity.class, area, entity -> matches(context, query, entity))
             .stream().min(Comparator.comparingDouble(entity -> entity.distanceToSqr(context.position())))
+            .orElse(null);
+    }
+
+    @Nullable
+    public static LivingEntity nextHop(SpellExecutionContext context, EntityQuery query,
+                                       Vec3 origin, Set<UUID> visited) {
+        AABB area = new AABB(origin, origin).inflate(HOP_RADIUS);
+        return context.level().getEntitiesOfClass(LivingEntity.class, area,
+                e -> !visited.contains(e.getUUID()) && matches(context, query, e)
+                    && e.getBoundingBox().getCenter().distanceToSqr(origin) <= HOP_RADIUS * HOP_RADIUS)
+            .stream().min(Comparator.comparingDouble((LivingEntity e) ->
+                e.getBoundingBox().getCenter().distanceToSqr(origin)).thenComparing(Entity::getUUID))
             .orElse(null);
     }
 

@@ -9,6 +9,8 @@ import java.util.Map;
 import java.util.Set;
 
 public final class WordRegistry {
+    public static final SpellWordPresentation.ParameterSpec CHAIN_TARGETS =
+        new SpellWordPresentation.ParameterSpec(1, 8, 3, 1, "targets");
     public static final SpellWordPresentation.ParameterSpec TICKS =
         new SpellWordPresentation.ParameterSpec(1, 200, 20, 5, "ticks");
     private static final Map<SpellWordId, SpellWord> WORDS = new EnumMap<>(SpellWordId.class);
@@ -16,6 +18,8 @@ public final class WordRegistry {
         new EnumMap<>(SpellWordId.class);
 
     static {
+        register(SpellWordId.CHAIN, new ChainWord(), "Chain", "↝", "FLOW",
+            "Run the following words on distinct nearby matches. The first target counts.", CHAIN_TARGETS);
         register(SpellWordId.FLIGHT, new TravelWord(), "Flight", "↗", "MOTION",
             "Maintains travel speed in air and cancels existing gravity. Keeps vertical motion.");
         register(SpellWordId.BOUNCE, new TravelWord(), "Bounce", "↸", "MOTION",

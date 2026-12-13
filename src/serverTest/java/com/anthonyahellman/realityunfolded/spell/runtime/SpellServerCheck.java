@@ -41,7 +41,7 @@ public final class SpellServerCheck {
     private static SpellOrbEntity moving, held;
     private static SpellBoltEntity bolt, impactTimer;
     private static long began;
-    private static UUID linkedCast;
+    private static UUID linkedCast, chainCast;
     private static boolean checkedRebound, checkedImpact, checkedResume;
 
     private SpellServerCheck() {}
@@ -112,7 +112,21 @@ public final class SpellServerCheck {
         var point = apply("POSITION", apply("NEAREST", found));
         target.setPos(start.add(4, 0, 3));
         require(point.position().distanceTo(target.position()) > 2, "fixed point followed target");
+        Zombie second = new Zombie(level);
+        second.setNoAi(true);
+        second.setPos(start.add(6, 0, 3));
+        require(level.addFreshEntity(second), "second target spawn");
+        var chain = SpellParser.parse("ENTITY HOSTILE CHAIN(4) ORB TIMER(5)");
+        chainCast = base.castId();
+        SpellExecutor.begin(chain, base);
+        require(DelayedSpellRuntime.continuationCount(level, chainCast) == 2, "chain must stop after two hostiles");
+        var orbs = level.getEntitiesOfClass(SpellOrbEntity.class, target.getBoundingBox().inflate(9),
+            orb -> chainCast.equals(orb.castId()));
+        require(orbs.size() == 2 && orbs.stream().anyMatch(o -> o.position().equals(target.getBoundingBox().getCenter()))
+            && orbs.stream().anyMatch(o -> o.position().equals(second.getBoundingBox().getCenter())),
+            "the same entity received a chain twice");
         target.discard();
+        second.discard();
         require(!apply("DETECT", query).condition(), "dead target");
         RealityUnfolded.LOGGER.info("[RU SERVER TEST] Spatial predicates and target snapshots passed");
     }
@@ -227,6 +241,7 @@ public final class SpellServerCheck {
                 require(cast.manaCost() == 32 && Math.abs(debit - 36) < 1.0e-6, "upkeep must be paid per child");
             }
             if (ticks == 7) {
+                require(DelayedSpellRuntime.continuationCount(level, chainCast) == 0, "chain timers did not expire");
                 require(impactTimer.isRemoved(), "spent bolt survived its impact timer");
                 require(DelayedSpellRuntime.continuationCount(level, impactTimer.castId()) == 1,
                     "timed ore check did not create exactly one orb");

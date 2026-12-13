@@ -109,6 +109,14 @@ public final class SpellManaCost {
                 }
                 own += Math.ceil(node.integerArgument() / 20.0D);
             }
+            if (node.word() == SpellWordId.CHAIN) {
+                int targets = node.integerArgument();
+                if (targets < WordRegistry.CHAIN_TARGETS.minimum() || targets > WordRegistry.CHAIN_TARGETS.maximum()) {
+                    throw new SpellValidationException("Invalid chain size for mana quote");
+                }
+                own += targets - 1;
+                downstream *= targets;
+            }
             if (node.word() == SpellWordId.SPLIT) {
                 int copies = node.integerArgument();
                 if (copies < 2 || copies > 16) {
