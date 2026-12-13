@@ -56,7 +56,7 @@ public final class SpellGraphDraft {
             Node node = nodes.get(i);
             if (node.id() == id) {
                 nodes.set(i, new Node(id, node.word(), node.integerArgument(),
-                    clampCoordinate(x), clampCoordinate(y)));
+                    clampCoordinate(x), clampCoordinate(y), node.legacyTargeting()));
                 return;
             }
         }
@@ -70,7 +70,7 @@ public final class SpellGraphDraft {
             if (parameter == null) return;
             int argument = Math.max(parameter.minimum(), Math.min(parameter.maximum(),
                 node.integerArgument() + Integer.compare(direction, 0) * parameter.step()));
-            nodes.set(i, new Node(id, node.word(), argument, node.x(), node.y()));
+            nodes.set(i, new Node(id, node.word(), argument, node.x(), node.y(), node.legacyTargeting()));
             return;
         }
     }
@@ -111,6 +111,10 @@ public final class SpellGraphDraft {
         return Math.max(-MAX_COORDINATE, Math.min(MAX_COORDINATE, value));
     }
 
-    public record Node(int id, SpellWordId word, int integerArgument, int x, int y) {}
+    public record Node(int id, SpellWordId word, int integerArgument, int x, int y, boolean legacyTargeting) {
+        public Node(int id, SpellWordId word, int integerArgument, int x, int y) {
+            this(id, word, integerArgument, x, y, false);
+        }
+    }
     public record Edge(int from, int to, SpellPort port) {}
 }

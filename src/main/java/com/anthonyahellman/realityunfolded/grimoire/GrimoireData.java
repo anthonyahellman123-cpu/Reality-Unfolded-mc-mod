@@ -41,10 +41,14 @@ public final class GrimoireData {
             }
             tag.putBoolean(INITIALIZED_KEY, true);
         }
-        if (tag.getInt("language_version") < SpellLanguageVersion.CURRENT) {
+        int version = tag.getInt("language_version");
+        if (version < SpellLanguageVersion.CURRENT) {
             for (int i = 0; i < SLOT_COUNT; i++) {
-                if (tag.getString(graphKey(i)).isBlank()) {
-                    tag.putString(sourceKey(i), SpellLanguageVersion.migrateLegacySource(tag.getString(sourceKey(i))));
+                if (tag.getString(graphKey(i)).isBlank() && !tag.getString(sourceKey(i)).isBlank()) {
+                    if (version < SpellLanguageVersion.SELF_IS_FORM) {
+                        tag.putString(sourceKey(i), SpellLanguageVersion.migrateLegacySource(tag.getString(sourceKey(i))));
+                    }
+                    tag.putBoolean(legacyKey(i), version < SpellLanguageVersion.EXPLICIT_OTHER);
                 }
             }
             tag.putInt("language_version", SpellLanguageVersion.CURRENT);
@@ -63,7 +67,7 @@ public final class GrimoireData {
     public SpellSlot slot(int slot) {
         int safeSlot = clampSlot(slot);
         return new SpellSlot(tag.getString(nameKey(safeSlot)), tag.getString(sourceKey(safeSlot)),
-            tag.getString(graphKey(safeSlot)));
+            tag.getString(graphKey(safeSlot)), tag.getBoolean(legacyKey(safeSlot)));
     }
 
     public void saveSlot(int slot, String name, String source) {
@@ -72,6 +76,7 @@ public final class GrimoireData {
 
     public void saveSlot(int slot, String name, String source, String graph) {
         int safeSlot = clampSlot(slot);
+        tag.remove(legacyKey(safeSlot));
         tag.putString(nameKey(safeSlot), sanitize(name, MAX_NAME_LENGTH, "Spell " + (safeSlot + 1)));
         tag.putString(sourceKey(safeSlot), sanitize(source, MAX_SOURCE_LENGTH, ""));
         tag.putString(graphKey(safeSlot), sanitize(graph, MAX_GRAPH_LENGTH, ""));
@@ -109,7 +114,12 @@ public final class GrimoireData {
         return "slot_" + slot + "_graph";
     }
 
-    public record SpellSlot(String name, String source, String graph) {
+    private static String legacyKey(int slot) {
+        return "slot_" + slot + "_legacy_targeting";
+    }
+
+    public record SpellSlot(String name, String source, String graph, boolean legacyTargeting) {
+        public SpellSlot(String name, String source, String graph) { this(name, source, graph, false); }
         public SpellSlot(String name, String source) { this(name, source, ""); }
     }
 

@@ -124,8 +124,8 @@ public final class SpellCommands {
         source.sendSuccess(() -> Component.literal("[RU] /ru cast TOUCH ORE IF ORB TIMER(40)"), false);
         source.sendSuccess(() -> Component.literal("[RU] /ru cast TOUCH ORE IF MINE"), false);
         source.sendSuccess(() -> Component.literal("[RU] /ru trace"), false);
-        source.sendSuccess(() -> Component.literal("[RU] /ru cast BOLT HOME IMPACT IGNITE"), false);
-        source.sendSuccess(() -> Component.literal("[RU] /ru cast BOLT SPLIT SPLIT HOME IMPACT IGNITE"), false);
+        source.sendSuccess(() -> Component.literal("[RU] /ru cast OTHER BOLT HOME IMPACT IGNITE"), false);
+        source.sendSuccess(() -> Component.literal("[RU] /ru cast OTHER BOLT SPLIT SPLIT HOME IMPACT IGNITE"), false);
         source.sendSuccess(() -> Component.literal("[RU] Legacy developer input SPLIT(n) remains accepted."), false);
         return 1;
     }

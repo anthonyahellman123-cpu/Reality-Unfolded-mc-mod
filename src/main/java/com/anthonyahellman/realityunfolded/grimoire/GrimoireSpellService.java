@@ -55,6 +55,17 @@ public final class GrimoireSpellService {
                 data.saveSlot(slot, name, "", SpellGraphCodec.encode(graph));
                 return Result.success("Empty instructions saved.", 0);
             }
+            // Only an existing node in the same saved slot can retain compatibility behavior.
+            if (graph.nodes().stream().anyMatch(SpellGraphDraft.Node::legacyTargeting)) {
+                SpellGraphDraft original = graph(data.slot(slot));
+                for (var node : graph.nodes()) {
+                    if (!node.legacyTargeting()) continue;
+                    var saved = original.node(node.id());
+                    if (saved == null || !saved.legacyTargeting() || saved.word() != node.word()) {
+                        return Result.failure("Use OTHER on new glyphs to exclude the caster.");
+                    }
+                }
+            }
             SpellProgram program = SpellGraphCompiler.compile(graph);
             String canonicalGraph = SpellGraphCodec.encode(graph);
             data.saveSlot(slot, name, program.source(), canonicalGraph);
@@ -109,11 +120,11 @@ public final class GrimoireSpellService {
     public static SpellGraphDraft graph(GrimoireData.SpellSlot slot) throws SpellValidationException {
         if (!slot.graph().isBlank()) return SpellGraphCodec.decode(slot.graph());
         if (slot.source().isBlank()) return new SpellGraphDraft();
-        return SpellGraphCodec.fromProgram(SpellParser.parse(slot.source()));
+        return SpellGraphCodec.fromProgram(SpellParser.parse(slot.source(), slot.legacyTargeting()));
     }
 
     private static SpellProgram compile(GrimoireData.SpellSlot slot) throws SpellValidationException {
-        return slot.graph().isBlank() ? SpellParser.parse(slot.source())
+        return slot.graph().isBlank() ? SpellParser.parse(slot.source(), slot.legacyTargeting())
             : SpellGraphCompiler.compile(SpellGraphCodec.decode(slot.graph()));
     }
 

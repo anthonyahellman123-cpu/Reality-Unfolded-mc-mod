@@ -13,6 +13,7 @@ public final class IgniteWord implements SpellWord {
     @Override
     public WordOutcome execute(SpellProgram program, SpellNode node, SpellExecutionContext context) {
         if (context.entityTarget() != null) {
+            if (!context.permits(context.entityTarget())) return WordOutcome.terminate(context);
             context.entityTarget().setSecondsOnFire(Math.max(1, (int) Math.round(4.0D * context.power(node))));
             return WordOutcome.continueWith(context);
         }

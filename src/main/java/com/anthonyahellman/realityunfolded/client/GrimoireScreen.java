@@ -177,7 +177,7 @@ public final class GrimoireScreen extends Screen {
         try {
             graph = !slot.graph().isBlank() ? SpellGraphCodec.decode(slot.graph())
                 : slot.source().isBlank() ? new SpellGraphDraft()
-                : SpellGraphCodec.fromProgram(SpellParser.parse(slot.source()));
+                : SpellGraphCodec.fromProgram(SpellParser.parse(slot.source(), slot.legacyTargeting()));
         } catch (SpellValidationException exception) {
             graph = new SpellGraphDraft();
             status = "Stored instructions could not be opened safely: " + exception.getMessage();
@@ -489,7 +489,7 @@ public final class GrimoireScreen extends Screen {
             SpellWordPresentation presentation = WordRegistry.presentation(node.word());
             graphics.drawString(font, presentation.glyph() + " " + trim(presentation.displayName(), w - 20),
                 x + 7, y + 7, 0xFFF3ECFF, false);
-            String detail = presentation.hasPlayerParameter() ? node.integerArgument() + " " + presentation.parameter().unit()
+            String detail = node.legacyTargeting() ? "Legacy targeting" : presentation.hasPlayerParameter() ? node.integerArgument() + " " + presentation.parameter().unit()
                 : presentation.subcategory();
             graphics.drawString(font, trim(detail, w - 16), x + 7, y + 20, 0xFFB7A5CE, false);
             Point input = inputPoint(node);
@@ -532,7 +532,10 @@ public final class GrimoireScreen extends Screen {
             textX + 22, 43, 0xFFAA98BD, false);
 
         int y = 65;
-        for (var line : font.split(Component.literal(word.description()), INSPECTOR_WIDTH - 20)) {
+        String description = !node.legacyTargeting() ? word.description()
+            : node.word() == SpellWordId.HOME ? "Legacy HOME can seek a nearby non-caster without a query."
+            : "Legacy query excludes the caster. Replace the glyph to include them.";
+        for (var line : font.split(Component.literal(description), INSPECTOR_WIDTH - 20)) {
             graphics.drawString(font, line, textX, y, 0xFFCFC2DC, false);
             y += 10;
         }

@@ -29,6 +29,7 @@ public final class ExplosionWord implements SpellWord {
         AABB area = new AABB(effectPosition, effectPosition).inflate(FIXED_RADIUS);
         float peakDamage = (float) (BASE_DAMAGE * context.power(node));
         for (LivingEntity target : context.level().getEntitiesOfClass(LivingEntity.class, area)) {
+            if (!context.permits(target)) continue;
             double distance = Math.sqrt(target.distanceToSqr(effectPosition));
             if (distance > FIXED_RADIUS) continue;
             float falloffDamage = (float) (peakDamage * (1.0D - 0.65D * distance / FIXED_RADIUS));

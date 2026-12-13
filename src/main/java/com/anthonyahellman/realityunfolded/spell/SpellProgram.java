@@ -63,7 +63,8 @@ public final class SpellProgram {
     }
 
     public static SpellProgram load(CompoundTag tag) {
-        boolean legacy = tag.getInt("language_version") < SpellLanguageVersion.CURRENT;
+        int version = tag.getInt("language_version");
+        boolean legacy = version < SpellLanguageVersion.SELF_IS_FORM;
         ListTag serializedNodes = tag.getList("nodes", Tag.TAG_COMPOUND);
         List<SpellNode> nodes = new java.util.ArrayList<>();
         for (int i = 0; i < serializedNodes.size(); i++) {
@@ -71,6 +72,9 @@ public final class SpellProgram {
             if (legacy && node.word() == SpellWordId.SELF) {
                 node = new SpellNode(node.id(), SpellLanguageVersion.migrateLegacyWord(node.word()),
                     node.integerArgument(), node.powerMultiplier(), node.next());
+            }
+            if (version < SpellLanguageVersion.EXPLICIT_OTHER && SpellLanguageVersion.targetingChanged(node.word())) {
+                node = new SpellNode(node.id(), node.word(), node.integerArgument(), node.powerMultiplier(), node.next(), true);
             }
             nodes.add(node);
         }

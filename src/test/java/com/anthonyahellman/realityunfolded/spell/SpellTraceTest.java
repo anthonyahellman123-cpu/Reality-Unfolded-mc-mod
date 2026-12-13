@@ -14,7 +14,7 @@ class SpellTraceTest {
         assertTrue(SpellTrace.latest(other.casterId()).isEmpty());
         var next = new SpellExecutionContext(null, first.casterId(), UUID.randomUUID(), UUID.randomUUID(),
             null, SpellPhase.CAST, first.position(), null, null, null, null, null, null, false, false,
-            1, SpellExecutionContext.Focus.ORIGIN);
+            1, SpellExecutionContext.Focus.ORIGIN, false);
         SpellTrace.begin(next);
         SpellTrace.note(first, "stale callback");
         assertTrue(SpellTrace.latest(first.casterId()).isEmpty());

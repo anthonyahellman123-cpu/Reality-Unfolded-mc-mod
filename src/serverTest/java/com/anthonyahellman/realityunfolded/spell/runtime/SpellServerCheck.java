@@ -78,7 +78,22 @@ public final class SpellServerCheck {
     private static void spatialChecks() throws Exception {
         UUID id = UUID.randomUUID();
         var base = new SpellExecutionContext(level, player.getUUID(), id, id, null, SpellPhase.CAST,
-            start, null, null, null, null, null, null, false, false, 1, SpellExecutionContext.Focus.ORIGIN);
+            start, null, null, null, null, null, null, false, false, 1, SpellExecutionContext.Focus.ORIGIN, false);
+        var everyone = apply("PLAYER", base);
+        require(apply("NEAREST", everyone).entityTarget() == player, "new PLAYER omitted caster");
+        require(!apply("DETECT", apply("OTHER", everyone)).condition(), "OTHER admitted the caster");
+        require(!apply("DETECT", apply("PLAYER", apply("OTHER", base))).condition(), "lost early OTHER");
+        var old = SpellParser.parse("PLAYER", true);
+        var legacy = WordRegistry.get(SpellWordId.PLAYER).execute(old, old.node(0), base).context();
+        require(!apply("DETECT", legacy).condition(), "old player query changed");
+        var pulse = base.atPosition(player.getBoundingBox().getCenter().add(1, 0, 0));
+        player.setDeltaMovement(Vec3.ZERO);
+        apply("VACUUM", apply("OTHER", pulse));
+        require(player.getDeltaMovement().lengthSqr() == 0, "excluded caster was pulled");
+        apply("VACUUM", pulse);
+        require(player.getDeltaMovement().x > .7, "caster has implicit immunity");
+        player.setDeltaMovement(Vec3.ZERO);
+        RealityUnfolded.LOGGER.info("[RU SERVER TEST] Caster inclusion, legacy targeting and OTHER passed");
         var hit = base.withBlockTarget(wall, Direction.WEST);
         require(apply("AIR", base).condition(), "air");
         require(!apply("AIR", hit).condition(), "solid rejects air");
@@ -126,7 +141,7 @@ public final class SpellServerCheck {
         UUID id = UUID.randomUUID();
         var base = new SpellExecutionContext(level, player.getUUID(), id, id, null, SpellPhase.CAST,
             player.getEyePosition(), null, null, null, null, null, null, false, false, 1,
-            SpellExecutionContext.Focus.ORIGIN);
+            SpellExecutionContext.Focus.ORIGIN, false);
         var hit = apply("TOUCH", base);
         require(ore.equals(hit.blockTarget()), "touch did not select the reachable ore");
         var mine = SpellParser.parse("MINE");

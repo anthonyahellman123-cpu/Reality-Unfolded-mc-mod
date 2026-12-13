@@ -55,6 +55,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     protected UUID manifestationId = UUID.randomUUID();
     @Nullable protected UUID parentManifestationId;
     protected double basePower = 1.0D;
+    private boolean excludeCaster;
     private boolean homing;
     private boolean redirected;
     private boolean flight;
@@ -172,6 +173,16 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
 
     protected boolean supportsImpact() {
         return true;
+    }
+
+    public final void excludeCaster() {
+        excludeCaster = true;
+        if (casterId != null && casterId.equals(homingTargetId)) homingTargetId = null;
+    }
+
+    @Override
+    protected boolean canHitEntity(Entity entity) {
+        return !(excludeCaster && entity.getUUID().equals(casterId)) && super.canHitEntity(entity);
     }
 
     public final void enableHoming(@Nullable Entity target, boolean allowLegacyFallback) {
@@ -299,6 +310,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
             Vec3 direction = currentDirection.yRot((float) yaw);
             SpellManifestationEntity child = createChild(serverLevel, manifestationId,
                 position().add(direction.scale(0.2D)), direction, basePower);
+            child.excludeCaster = excludeCaster;
             child.homing = homing;
             child.redirected = redirected;
             child.flight = flight;
@@ -396,7 +408,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
     public final SpellExecutionContext context(SpellPhase phase) {
         return new SpellExecutionContext((ServerLevel) level(), casterId, castId, manifestationId,
             parentManifestationId, phase, position(), this, null, null, null,
-            null, null, false, false, basePower, SpellExecutionContext.Focus.ORIGIN);
+            null, null, false, false, basePower, SpellExecutionContext.Focus.ORIGIN, excludeCaster);
     }
 
     public final UUID manifestationId() { return manifestationId; }
@@ -422,6 +434,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         if (parentManifestationId != null) tag.putUUID("parent_manifestation", parentManifestationId);
         if (homingTargetId != null) tag.putUUID("homing_target", homingTargetId);
         tag.putDouble("base_power", basePower);
+        tag.putBoolean("exclude_caster", excludeCaster);
         tag.putBoolean("homing", homing);
         tag.putBoolean("redirected", redirected);
         tag.putBoolean("flight", flight);
@@ -451,6 +464,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
         parentManifestationId = tag.hasUUID("parent_manifestation") ? tag.getUUID("parent_manifestation") : null;
         homingTargetId = tag.hasUUID("homing_target") ? tag.getUUID("homing_target") : null;
         basePower = tag.getDouble("base_power");
+        excludeCaster = tag.getBoolean("exclude_caster");
         homing = tag.getBoolean("homing");
         redirected = tag.getBoolean("redirected");
         flight = tag.getBoolean("flight");

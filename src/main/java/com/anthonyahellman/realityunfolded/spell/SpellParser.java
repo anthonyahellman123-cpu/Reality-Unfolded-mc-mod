@@ -14,6 +14,11 @@ public final class SpellParser {
     private SpellParser() {}
 
     public static SpellProgram parse(String source) throws SpellValidationException {
+        return parse(source, false);
+    }
+
+    /** Only a previously stored, pre-OTHER text slot asks for the old selector behavior. */
+    public static SpellProgram parse(String source, boolean legacyTargeting) throws SpellValidationException {
         String normalized = source.replace("→", " ").replace("->", " ").trim();
         if (normalized.isEmpty()) throw new SpellValidationException("Spell contains no words");
 
@@ -67,7 +72,8 @@ public final class SpellParser {
             } else {
                 next = i + 1 < nodes.size() ? List.of(i + 1) : List.of();
             }
-            immutable.add(new SpellNode(node.id, node.word, node.argument, node.powerMultiplier, next));
+            immutable.add(new SpellNode(node.id, node.word, node.argument, node.powerMultiplier, next,
+                legacyTargeting && SpellLanguageVersion.targetingChanged(node.word)));
         }
         SpellProgram program = new SpellProgram(0, immutable, source.trim());
         int manifestations = SpellProgramAnalysis.estimatedManifestations(program);

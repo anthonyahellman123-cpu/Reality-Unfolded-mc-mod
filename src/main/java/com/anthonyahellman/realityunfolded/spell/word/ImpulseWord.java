@@ -28,7 +28,7 @@ public final class ImpulseWord implements SpellWord {
         }
         double strength = context.power(node) * 0.75D;
         if (node.word() == SpellWordId.BLAST && target != null) {
-            if (!movable(target)) return WordOutcome.terminate(context);
+            if (!context.permits(target) || !movable(target)) return WordOutcome.terminate(context);
             Vec3 direction = context.manifestation() == null ? Vec3.ZERO : context.manifestation().effectiveMotion();
             if (direction.lengthSqr() < 1.0e-8) {
                 var caster = context.caster();
@@ -42,7 +42,7 @@ public final class ImpulseWord implements SpellWord {
             Vec3 center = center(context);
             List<Entity> subjects = new ArrayList<>();
             context.level().getEntities(EntityTypeTest.forClass(Entity.class), new AABB(center, center).inflate(RADIUS),
-                entity -> movable(entity) && entity.getBoundingBox().getCenter().distanceToSqr(center) <= RADIUS * RADIUS,
+                entity -> context.permits(entity) && movable(entity) && entity.getBoundingBox().getCenter().distanceToSqr(center) <= RADIUS * RADIUS,
                 subjects, MAX_SUBJECTS);
             double signed = node.word() == SpellWordId.VACUUM ? -strength : strength;
             for (Entity entity : subjects) apply(entity, entity.getBoundingBox().getCenter().subtract(center), signed);

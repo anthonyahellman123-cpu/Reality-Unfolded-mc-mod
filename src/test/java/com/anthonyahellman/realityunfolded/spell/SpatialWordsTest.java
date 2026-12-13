@@ -16,7 +16,7 @@ class SpatialWordsTest {
     static SpellExecutionContext origin() {
         UUID id = UUID.randomUUID();
         return new SpellExecutionContext(null, id, id, id, null, SpellPhase.CAST, Vec3.ZERO,
-            null, null, null, null, null, null, false, false, 1, SpellExecutionContext.Focus.ORIGIN);
+            null, null, null, null, null, null, false, false, 1, SpellExecutionContext.Focus.ORIGIN, false);
     }
 
     @Test void pointIsABranchLocalValueWithoutBlockAuthority() {

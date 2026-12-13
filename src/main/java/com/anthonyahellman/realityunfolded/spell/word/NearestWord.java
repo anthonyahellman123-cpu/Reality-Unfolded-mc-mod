@@ -6,9 +6,9 @@ import net.minecraft.world.entity.LivingEntity;
 
 public final class NearestWord implements SpellWord {
     @Override public WordOutcome execute(SpellProgram program, SpellNode node, SpellExecutionContext context) {
-        if (context.entityQuery() == null) return WordOutcome.terminate(context.withCondition(false));
-        LivingEntity target = TargetResolver.nearest(context, context.entityQuery());
-        SpellExecutionContext resolved = context.withEntityTarget(target).withQuery(context.entityQuery(), target != null);
+        if (context.selectionQuery() == null) return WordOutcome.terminate(context.withCondition(false));
+        LivingEntity target = TargetResolver.nearest(context, context.selectionQuery());
+        SpellExecutionContext resolved = context.withEntityTarget(target).withQuery(context.selectionQuery(), target != null);
         SpellDebug.target(resolved, target);
         return WordOutcome.continueWith(resolved);
     }

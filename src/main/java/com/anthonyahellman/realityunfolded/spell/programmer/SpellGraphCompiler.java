@@ -29,7 +29,7 @@ public final class SpellGraphCompiler {
                 }
             }
             nodes.add(new SpellNode(graphNode.id(), graphNode.word(), graphNode.integerArgument(),
-                powers.getOrDefault(graphNode.id(), 1.0D), next));
+                powers.getOrDefault(graphNode.id(), 1.0D), next, graphNode.legacyTargeting()));
         }
         SpellProgram program = new SpellProgram(graph.rootId(), nodes,
             "graph:" + Integer.toUnsignedString(SpellGraphCodec.encode(graph).hashCode(), 16));

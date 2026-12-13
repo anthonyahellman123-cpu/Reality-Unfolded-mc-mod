@@ -29,10 +29,28 @@ public record SpellExecutionContext(
     boolean sensing,
     boolean releaseAvailable,
     double basePower,
-    Focus focus
+    Focus focus,
+    boolean excludeCaster
 ) {
     /** Separate the cast's implicit aim from a deliberate selection or a fixed point. */
     public enum Focus { ORIGIN, TARGET, POINT }
+
+    public SpellExecutionContext excludingCaster() {
+        return new SpellExecutionContext(level, casterId, castId, branchId, parentBranchId, phase,
+            position, manifestation, entityTarget, blockTarget, blockFace,
+            entityQuery == null ? null : entityQuery.other(), condition, sensing, releaseAvailable,
+            basePower, focus, true);
+    }
+
+    public boolean permits(Entity subject) {
+        return !excludeCaster || !subject.getUUID().equals(casterId);
+    }
+
+    /** OTHER alone can supply a query to a selector without obscuring a spatial target. */
+    @Nullable
+    public EntityQuery selectionQuery() {
+        return entityQuery != null ? entityQuery : excludeCaster ? EntityQuery.entities().other() : null;
+    }
 
     public SpellExecutionContext atPosition(Vec3 point) {
         return copy(branchId, parentBranchId, phase, point, manifestation, null, null, null,
@@ -65,7 +83,7 @@ public record SpellExecutionContext(
         return new SpellExecutionContext(level, casterId, castId, value.manifestationId(),
             value.parentManifestationId(), SpellPhase.MANIFESTATION, value.position(), value,
             entityTarget, blockTarget, blockFace, entityQuery, condition, sensing, releaseAvailable,
-            value.spellPower(), focus == Focus.POINT ? Focus.ORIGIN : focus);
+            value.spellPower(), focus == Focus.POINT ? Focus.ORIGIN : focus, excludeCaster);
     }
 
     public SpellExecutionContext withEntityTarget(@Nullable Entity target) {
@@ -127,6 +145,6 @@ public record SpellExecutionContext(
                                        boolean nextReleaseAvailable, Focus nextFocus) {
         return new SpellExecutionContext(level, casterId, castId, nextBranchId, nextParentBranchId,
             nextPhase, nextPosition, nextManifestation, nextEntityTarget, nextBlockTarget, nextBlockFace,
-            nextQuery, nextCondition, nextSensing, nextReleaseAvailable, basePower, nextFocus);
+            nextQuery, nextCondition, nextSensing, nextReleaseAvailable, basePower, nextFocus, excludeCaster);
     }
 }

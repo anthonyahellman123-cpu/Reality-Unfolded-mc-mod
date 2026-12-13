@@ -48,7 +48,7 @@ public final class TargetResolver {
     }
 
     private static boolean matches(SpellExecutionContext context, EntityQuery query, LivingEntity entity) {
-        if (!entity.isAlive() || entity.isSpectator()) return false;
+        if (!context.permits(entity) || !entity.isAlive() || entity.isSpectator()) return false;
         if (!query.includeCaster() && entity.getUUID().equals(context.casterId())) return false;
         if (query.kind() == EntityQuery.Kind.PLAYER && !(entity instanceof Player)) return false;
         return !query.hostileOnly() || entity instanceof Enemy;

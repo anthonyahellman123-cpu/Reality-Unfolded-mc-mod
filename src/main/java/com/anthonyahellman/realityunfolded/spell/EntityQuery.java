@@ -8,11 +8,15 @@ public record EntityQuery(Kind kind, boolean hostileOnly, boolean includeCaster)
     }
 
     public static EntityQuery entities() {
-        return new EntityQuery(Kind.ENTITY, false, false);
+        return new EntityQuery(Kind.ENTITY, false, true);
     }
 
     public static EntityQuery players() {
-        return new EntityQuery(Kind.PLAYER, false, false);
+        return new EntityQuery(Kind.PLAYER, false, true);
+    }
+
+    public EntityQuery other() {
+        return new EntityQuery(kind, hostileOnly, false);
     }
 
     public EntityQuery hostile() {

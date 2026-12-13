@@ -5,8 +5,8 @@ import com.anthonyahellman.realityunfolded.spell.runtime.TargetResolver;
 
 public final class HostileWord implements SpellWord {
     @Override public WordOutcome execute(SpellProgram program, SpellNode node, SpellExecutionContext context) {
-        if (context.entityQuery() == null) return WordOutcome.terminate(context.withCondition(false));
-        EntityQuery query = context.entityQuery().hostile();
+        if (context.selectionQuery() == null) return WordOutcome.terminate(context.withCondition(false));
+        EntityQuery query = context.selectionQuery().hostile();
         Boolean found = context.sensing() ? TargetResolver.any(context, query) : null;
         SpellExecutionContext refined = context.withEntityTarget(null).withQuery(query, found);
         if (found != null) SpellDebug.condition(refined, "HOSTILE", found);

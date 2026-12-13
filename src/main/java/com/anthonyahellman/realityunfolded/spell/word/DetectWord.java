@@ -9,8 +9,8 @@ public final class DetectWord implements SpellWord {
         boolean found;
         if (context.entityTarget() != null) {
             found = context.spatialPoint() != null;
-        } else if (context.entityQuery() != null) {
-            found = TargetResolver.any(context, context.entityQuery());
+        } else if (context.selectionQuery() != null) {
+            found = TargetResolver.any(context, context.selectionQuery());
         } else if (context.focus() == SpellExecutionContext.Focus.ORIGIN && context.manifestation() != null) {
             found = !context.manifestation().isRemoved();
         } else if (context.blockTarget() != null) {

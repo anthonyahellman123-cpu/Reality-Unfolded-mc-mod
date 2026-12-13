@@ -61,13 +61,15 @@ public final class WordRegistry {
         register(SpellWordId.LINK, new LinkWord(), "Link", "∞", "FLOW",
             "Links compatible manifestations in this cast.");
         register(SpellWordId.HOME, new HomeWord(), "Home", "⌖", "MOTION",
-            "Steers compatible manifestations toward a target.");
+            "Steers toward a chosen target or query. Use OTHER HOME for a non-caster target.");
         register(SpellWordId.SELF, new SelfWord(), "Self", "◎", "CONTEXT",
             "Resolves the current manifestation as explicit target context.");
+        register(SpellWordId.OTHER, new OtherWord(), "Other", "≠", "CONTEXT",
+            "Excludes the caster from this branch's targets, collisions and area effects.");
         register(SpellWordId.ENTITY, new EntityWord(), "Entity", "◇", "CONTEXT",
-            "Begins a living-entity query excluding the caster.");
+            "Queries living entities, including the caster. Add OTHER to exclude them.");
         register(SpellWordId.PLAYER, new PlayerWord(), "Player", "♙", "CONTEXT",
-            "Begins an other-player query; CASTER remains distinct.");
+            "Queries players, including the caster. Add OTHER to exclude them.");
         register(SpellWordId.NEAREST, new NearestWord(), "Nearest", "⌁", "CONTEXT",
             "Resolves the nearest candidate matching current filters.");
         register(SpellWordId.HOSTILE, new HostileWord(), "Hostile", "☠", "CONTEXT",

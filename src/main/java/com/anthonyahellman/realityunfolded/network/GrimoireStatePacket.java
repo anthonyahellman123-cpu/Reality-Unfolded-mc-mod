@@ -30,6 +30,7 @@ public record GrimoireStatePacket(int selectedSlot, List<GrimoireData.SpellSlot>
             buffer.writeUtf(slot.name(), GrimoireData.MAX_NAME_LENGTH);
             buffer.writeUtf(slot.source(), GrimoireData.MAX_SOURCE_LENGTH);
             buffer.writeUtf(slot.graph(), GrimoireData.MAX_GRAPH_LENGTH);
+            buffer.writeBoolean(slot.legacyTargeting());
         }
         buffer.writeUtf(packet.message, 256);
         buffer.writeBoolean(packet.valid);
@@ -45,7 +46,7 @@ public record GrimoireStatePacket(int selectedSlot, List<GrimoireData.SpellSlot>
             slots.add(new GrimoireData.SpellSlot(
                 buffer.readUtf(GrimoireData.MAX_NAME_LENGTH),
                 buffer.readUtf(GrimoireData.MAX_SOURCE_LENGTH),
-                buffer.readUtf(GrimoireData.MAX_GRAPH_LENGTH)));
+                buffer.readUtf(GrimoireData.MAX_GRAPH_LENGTH), buffer.readBoolean()));
         }
         return new GrimoireStatePacket(selected, slots, buffer.readUtf(256),
             buffer.readBoolean(), buffer.readVarInt() - 1, buffer.readBoolean());
