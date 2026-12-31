@@ -1,5 +1,7 @@
 package com.anthonyahellman.realityunfolded.client;
 
+import com.anthonyahellman.realityunfolded.RealityUnfolded;
+import com.anthonyahellman.realityunfolded.client.GrimoireEditHistory.Draft;
 import com.anthonyahellman.realityunfolded.grimoire.GrimoireData;
 import com.anthonyahellman.realityunfolded.network.GrimoireStatePacket;
 import com.anthonyahellman.realityunfolded.network.ModNetwork;
@@ -9,10 +11,14 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.ConfirmScreen;
+import net.minecraft.world.level.storage.LevelResource;
+import com.mojang.math.Axis;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.*;
+import java.io.IOException;
 
 /** Stable freeform graph editor foundation. Word behavior remains registry/runtime-owned. */
 public final class GrimoireScreen extends Screen {
@@ -28,12 +34,24 @@ public final class GrimoireScreen extends Screen {
     private int detailScroll;
     private double palettePressX, palettePressY;
     private boolean paletteMoved;
-    private final Map<Integer, Draft> drafts = new HashMap<>();
-    private final Map<Integer, Draft> pendingSaves = new HashMap<>();
-    private Button categoryButton, wordsToggle, detailsToggle;
+    private final List<GrimoireEditorSlot> editors = new ArrayList<>();
+    private final Set<Integer> unreadableSlots = new HashSet<>();
+    private GrimoireDraftStore draftStore;
+    private Map<Integer, GrimoireEditorSlot.Stored> lastJournal = Map.of();
+    private String journalWarning = "";
+    private boolean restoring, journalPending;
+    private int clientTicks, journalDue;
+    private PendingRequest pending;
+    private record PendingRequest(int slot, Draft submitted, boolean check, int deadline) {}
+    private Button categoryButton, wordsToggle, detailsToggle, undoButton, redoButton,
+        revertButton, saveButton, activateButton, checkButton;
+    private boolean categoryPicker;
+    private int categoryScroll;
+    private List<SpellWordPresentation> filteredCache = List.of();
+    private String lastQuery = "", lastCategory = "";
     private SpellGraphAnalysis.Summary summary;
-    private String summaryKey = "";
-    private record Draft(String name, String graph) {}
+    private SpellGraphDraft summaryGraph;
+    private long summaryRevision = -1;
     private int paletteWidth() { return layout.words().w(); }
     private int headerTop() { return layout.canvas().y(); }
     private int portRadius() { return Math.max(1, Math.min(5, scaled(5))); }
@@ -44,6 +62,8 @@ public final class GrimoireScreen extends Screen {
     private SpellGraphDraft graph = new SpellGraphDraft();
     private EditBox searchBox;
     private EditBox nameBox;
+    private EditBox parameterBox;
+    private int parameterNode = -1;
     private Button setRootButton;
     private Button parameterMinusButton;
     private Button parameterPlusButton;
@@ -76,7 +96,7 @@ public final class GrimoireScreen extends Screen {
 
     @Override
     protected void init() {
-        String draftName = nameBox == null ? null : nameBox.getValue();
+        if (initialized) { commitParameterEntry(); finishCurrentEdit(); }
         String query = searchBox == null ? "" : searchBox.getValue();
         if (!initialized) inspectorOpen = GrimoireLayout.isWide(width);
         if (!GrimoireLayout.isWide(width) && paletteOpen && inspectorOpen) {
@@ -102,27 +122,38 @@ public final class GrimoireScreen extends Screen {
         searchBox.setTextColor(TEXT);
         searchBox.setValue(query);
         searchBox.visible = search.visible() && paletteOpen;
-        searchBox.setResponder(ignored -> { paletteScroll = 0; });
+        searchBox.setResponder(value -> {
+            paletteScroll = 0;
+            categoryPicker = false;
+            if (!value.isBlank()) selectedCategory = "ALL";
+            refreshCategoryButtons();
+        });
         addRenderableWidget(searchBox);
         var cat = layout.categories();
         categoryButton = button(cat, "All words", ignored -> {
-            List<String> values = categories();
-            int i = values.indexOf(selectedCategory);
-            selectedCategory = values.get(Math.floorMod(i + (hasShiftDown() ? -1 : 1), values.size()));
-            paletteScroll = 0;
+            categoryPicker = !categoryPicker;
+            categoryScroll = Math.max(0, categories().indexOf(selectedCategory) - paletteVisibleRows()/2);
+            setFocused(null);
             refreshCategoryButtons();
         });
         categoryButton.visible = paletteOpen && cat.visible();
         categoryButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
-            Component.literal("Change category (Shift: previous)")));
+            Component.literal("Choose a glyph category")));
 
         var tools = layout.headerButtons();
         wordsToggle = button(tools[0], paletteOpen ? "Words -" : "Words +", ignored -> toggle(GrimoireLayout.Panel.WORDS));
-        button(tools[1], "-", ignored -> zoomAtCenter(0.85));
-        button(tools[2], "Fit", ignored -> fitGraph())
+        undoButton = button(tools[1], "Undo", ignored -> history(false));
+        redoButton = button(tools[2], "Redo", ignored -> history(true));
+        undoButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Undo (Ctrl+Z)")));
+        redoButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Redo (Ctrl+Y or Ctrl+Shift+Z)")));
+        button(tools[3], "-", ignored -> zoomAtCenter(0.85));
+        button(tools[4], "Fit", ignored -> fitGraph())
             .setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Fit all glyphs. Scroll to zoom; middle drag to pan.")));
-        button(tools[3], "+", ignored -> zoomAtCenter(1.18));
-        detailsToggle = button(tools[4], inspectorOpen ? "Details -" : "Details +", ignored -> toggle(GrimoireLayout.Panel.DETAILS));
+        button(tools[5], "+", ignored -> zoomAtCenter(1.18));
+        checkButton = button(tools[6], "Check", ignored -> check());
+        checkButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
+            Component.literal("Check the unsaved spell on the server. No cast, mana payment or save.")));
+        detailsToggle = button(tools[7], inspectorOpen ? "Details -" : "Details +", ignored -> toggle(GrimoireLayout.Panel.DETAILS));
 
         var n = layout.name();
         nameBox = new EditBox(font, n.x(), n.y(), Math.max(1, n.w()), Math.max(1, n.h()), Component.literal("Spell name"));
@@ -130,8 +161,10 @@ public final class GrimoireScreen extends Screen {
         nameBox.setTextColor(TEXT);
         nameBox.setMaxLength(GrimoireData.MAX_NAME_LENGTH);
         addRenderableWidget(nameBox);
-        button(layout.save(), "Save", ignored -> save(false));
-        button(layout.activate(), "Save + use", ignored -> save(true));
+        revertButton = button(layout.revert(), "Revert", ignored -> revert());
+        revertButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Restore the last server-saved spell (undoable)")));
+        saveButton = button(layout.save(), "Save", ignored -> save(false));
+        activateButton = button(layout.activate(), "Save + use", ignored -> save(true));
         for (int i = 0; i < GrimoireData.SLOT_COUNT; i++) {
             int slot = i;
             slotButtons.add(button(layout.slot(i, GrimoireData.SLOT_COUNT), "", ignored -> loadSlot(slot)));
@@ -145,18 +178,29 @@ public final class GrimoireScreen extends Screen {
         int adjust = Math.min(20, pr.w() / 4);
         parameterMinusButton = button(pr.slice(0, 0, adjust, pr.h()), "-", ignored -> adjustParameter(-1));
         parameterPlusButton = button(pr.slice(pr.w() - adjust, 0, adjust, pr.h()), "+", ignored -> adjustParameter(1));
+        var input = pr.slice(adjust + 2, 0, Math.max(0, pr.w() - 2*adjust - 4), pr.h());
+        parameterBox = new EditBox(font, input.x(), input.y(), Math.max(1, input.w()), Math.max(1, input.h()),
+            Component.literal("Glyph parameter"));
+        parameterBox.setTextColor(TEXT);
+        parameterBox.setMaxLength(24);
+        parameterBox.visible = false;
+        parameterNode = -1;
+        addRenderableWidget(parameterBox);
 
         if (!initialized) {
-            loadEditingSlot();
+            initializeEditors();
             initialized = true;
+            loadEditingSlot();
             fitGraph();
-        } else if (draftName != null) nameBox.setValue(draftName);
+        } else restoreEditor(editor().current(), false);
+        nameBox.setResponder(ignored -> { if (!restoring) captureEdit(true); });
         paletteScroll = Math.max(0, Math.min(paletteScroll, filteredWords().size() - paletteVisibleRows()));
         wordsToggle.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Find and place spell glyphs")));
         detailsToggle.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Inspect the selected glyph and adjust its parameters")));
         refreshSlotButtons();
         refreshCategoryButtons();
         updateInspectorControls();
+        updateEditorControls();
     }
 
     private Button button(GrimoireLayout.Rect r, String label, Button.OnPress action) {
@@ -177,7 +221,10 @@ public final class GrimoireScreen extends Screen {
             int x = getX(), y = getY(), w = getWidth(), h = getHeight();
             boolean highlighted = active && isHoveredOrFocused();
             var r = new GrimoireLayout.Rect(x, y, w, h);
-            frame(g, r, !active ? 0xFF1C1623 : highlighted ? 0xFF503268 : 0xFF30213E);
+            int slot = slotButtons.indexOf(this);
+            boolean editing = slot >= 0 && slot == editingSlot;
+            frame(g, r, !active ? 0xFF1C1623 : highlighted || editing ? 0xFF503268 : 0xFF30213E);
+            if (editing && w > 4 && h > 4) g.hLine(x+2, x+w-3, y+h-2, GOLD);
             if (highlighted && w > 4 && h > 4) g.hLine(x+2, x+w-3, y+1, GOLD);
             g.drawCenteredString(font, trim(getMessage().getString(), w-4), x+w/2,
                 y+Math.max(0,(h-8)/2), active ? TEXT : MUTED);
@@ -186,6 +233,7 @@ public final class GrimoireScreen extends Screen {
 
     private void toggle(GrimoireLayout.Panel panel) {
         lastPanel = panel;
+        categoryPicker = false;
         if (panel == GrimoireLayout.Panel.WORDS) {
             paletteOpen = !paletteOpen;
             if (paletteOpen && !GrimoireLayout.isWide(width)) inspectorOpen = false;
@@ -199,6 +247,14 @@ public final class GrimoireScreen extends Screen {
 
     @Override public void tick() {
         super.tick();
+        clientTicks++;
+        if (pending != null && clientTicks >= pending.deadline()) {
+            pending = null;
+            status = "Server response timed out. Your draft is preserved.";
+            statusColor = 0xFFE4B06A;
+            updateEditorControls();
+        }
+        if (journalPending && clientTicks >= journalDue) flushDrafts();
         if (rebuildRequested) {
             rebuildRequested = false;
             init();
@@ -239,6 +295,7 @@ public final class GrimoireScreen extends Screen {
     }
 
     private String displayCategory(String value) {
+        if (value.equals("ALL")) return "All words";
         String normalized = value.toLowerCase(Locale.ROOT).replace('_', ' ');
         return normalized.isEmpty() ? normalized
             : Character.toUpperCase(normalized.charAt(0)) + normalized.substring(1);
@@ -246,12 +303,15 @@ public final class GrimoireScreen extends Screen {
 
     private void refreshCategoryButtons() {
         if (categoryButton != null) categoryButton.setMessage(Component.literal(
-            trim(displayCategory(selectedCategory) + " >", Math.max(1, layout.categories().w() - 8))));
+            trim(displayCategory(selectedCategory) + (categoryPicker ? " ^" : " v"), Math.max(1, layout.categories().w() - 8))));
     }
 
     private List<SpellWordPresentation> filteredWords() {
         String query = searchBox == null ? "" : searchBox.getValue().strip().toLowerCase(Locale.ROOT);
-        return presentations.stream()
+        if (query.equals(lastQuery) && selectedCategory.equals(lastCategory)) return filteredCache;
+        lastQuery = query;
+        lastCategory = selectedCategory;
+        filteredCache = presentations.stream()
             .filter(word -> selectedCategory.equals("ALL") || word.category().equals(selectedCategory))
             .filter(word -> query.isEmpty() || (word.displayName() + " " + word.category() + " "
                 + word.subcategory() + " " + word.description()).toLowerCase(Locale.ROOT).contains(query))
@@ -260,72 +320,261 @@ public final class GrimoireScreen extends Screen {
                     word.displayName().toLowerCase(Locale.ROOT).startsWith(query) ? 1 : 2)
                 .thenComparing(SpellWordPresentation::category)
                 .thenComparing(SpellWordPresentation::displayName)).toList();
+        return filteredCache;
     }
 
     private int paletteVisibleRows() { return layout.visibleRows(); }
+
+    private GrimoireEditorSlot editor() { return editors.get(editingSlot); }
 
     private Draft currentDraft() {
         return new Draft(nameBox.getValue(), SpellGraphCodec.encode(graph));
     }
 
+    private GrimoireEditorSlot.Saved savedVersion(int index) {
+        GrimoireData.SpellSlot slot = slots.get(index);
+        SpellGraphDraft savedGraph;
+        try {
+            savedGraph = !slot.graph().isBlank() ? SpellGraphCodec.decode(slot.graph())
+                : slot.source().isBlank() ? new SpellGraphDraft()
+                : SpellGraphCodec.fromProgram(SpellParser.parse(slot.source(), slot.legacyTargeting()));
+            unreadableSlots.remove(index);
+        } catch (SpellValidationException exception) {
+            unreadableSlots.add(index);
+            savedGraph = new SpellGraphDraft();
+        }
+        return new GrimoireEditorSlot.Saved(slot.revision(), new Draft(slot.name(), SpellGraphCodec.encode(savedGraph)));
+    }
+
+    private void initializeEditors() {
+        Map<Integer, GrimoireEditorSlot.Stored> recovered = Map.of();
+        try {
+            String world = null;
+            if (minecraft.getSingleplayerServer() != null) {
+                world = "single:" + minecraft.getSingleplayerServer().getWorldPath(LevelResource.ROOT)
+                    .toAbsolutePath().normalize();
+            } else if (minecraft.getCurrentServer() != null) {
+                world = "server:" + minecraft.getCurrentServer().ip;
+            }
+            if (world != null && minecraft.player != null) {
+                draftStore = new GrimoireDraftStore(GrimoireDraftStore.scopedPath(
+                    minecraft.gameDirectory.toPath(), minecraft.player.getUUID(), world));
+                recovered = draftStore.load();
+                for (var entry : recovered.values()) SpellGraphCodec.decode(entry.draft().graph());
+                lastJournal = recovered;
+            } else journalWarning = "No stable world identity; drafts remain in this session.";
+        } catch (IOException | SpellValidationException | RuntimeException e) {
+            RealityUnfolded.LOGGER.warn("Unable to read local Grimoire drafts; keeping the prior journal untouched", e);
+            journalWarning = "Local draft file unavailable; unsaved edits are session-only.";
+            draftStore = null;
+            recovered = Map.of();
+        }
+        for (int i = 0; i < GrimoireData.SLOT_COUNT; i++) {
+            editors.add(new GrimoireEditorSlot(savedVersion(i), recovered.get(i)));
+        }
+        scheduleJournal();
+    }
+
     private void loadSlot(int slot) {
         if (slot == editingSlot) return;
-        Draft local = currentDraft();
-        var saved = slots.get(editingSlot);
-        if (!local.name().equals(saved.name()) || !local.graph().equals(saved.graph())) drafts.put(editingSlot, local);
-        else drafts.remove(editingSlot);
+        finishCurrentEdit();
+        flushDrafts();
         editingSlot = slot;
         loadEditingSlot();
         fitGraph();
         refreshSlotButtons();
-        status = slot == selectedSlot ? "Editing the active spell." : "Editing saved slot " + (slot + 1) + ".";
-        statusColor = 0xFFC8B9DB;
+        updateEditorControls();
     }
 
     private void loadEditingSlot() {
-        if (slots.isEmpty() || nameBox == null) return;
-        GrimoireData.SpellSlot slot = slots.get(editingSlot);
-        Draft draft = drafts.get(editingSlot);
-        nameBox.setValue(draft == null ? slot.name() : draft.name());
-        try {
-            graph = draft != null ? SpellGraphCodec.decode(draft.graph()) : !slot.graph().isBlank() ? SpellGraphCodec.decode(slot.graph())
-                : slot.source().isBlank() ? new SpellGraphDraft()
-                : SpellGraphCodec.fromProgram(SpellParser.parse(slot.source(), slot.legacyTargeting()));
-        } catch (SpellValidationException exception) {
-            graph = new SpellGraphDraft();
-            status = "Stored instructions could not be opened safely: " + exception.getMessage();
+        restoreEditor(editor().current(), true);
+        panX = 36; panY = 28; zoom = 1.0D;
+        if (editor().conflict()) {
+            status = "Recovered draft; server spell changed. Review before saving.";
+            statusColor = 0xFFE4B06A;
+        } else if (editor().dirty()) {
+            status = "Unfinished local draft restored.";
+            statusColor = MUTED;
+        } else if (unreadableSlots.contains(editingSlot)) {
+            status = "Saved instructions could not be opened. Replacing them requires saving.";
             statusColor = 0xFFFF7474;
+        } else {
+            status = editingSlot == selectedSlot ? "Editing the active spell." : "Editing spell " + (editingSlot + 1) + ".";
+            statusColor = MUTED;
         }
-        selectedNode = -1;
+    }
+
+    private void restoreEditor(Draft draft, boolean resetSelection) {
+        restoring = true;
+        try {
+            graph = SpellGraphCodec.decode(draft.graph());
+            nameBox.setValue(draft.name());
+        } catch (SpellValidationException exception) {
+            // Journal input was already decoded on load and history only records encoded graphs.
+            RealityUnfolded.LOGGER.error("Unable to restore Grimoire editor snapshot", exception);
+            status = "Draft could not be restored safely.";
+            statusColor = 0xFFFF7474;
+        } finally {
+            restoring = false;
+        }
+        if (resetSelection || graph.node(selectedNode) == null) selectedNode = -1;
+        if (parameterBox != null && parameterBox.isFocused()) setFocused(null);
+        parameterNode = -1;
         pendingWireNode = -1;
+        pendingWirePort = null;
+        draggingNode = -1;
         detailScroll = 0;
-        panX = 36;
-        panY = 28;
-        zoom = 1.0D;
         updateInspectorControls();
     }
 
-    private void save(boolean select) {
-        try {
-            Draft submitted = currentDraft();
-            pendingSaves.put(editingSlot, submitted);
-            ModNetwork.saveGraph(editingSlot, submitted.name(), submitted.graph(), select);
-            status = "Saving graph instructions on the server...";
-            statusColor = 0xFFC8B9DB;
-        } catch (IllegalStateException exception) {
-            pendingSaves.remove(editingSlot);
-            status = "Graph safety limit reached: " + exception.getMessage();
-            statusColor = 0xFFFF7474;
+    private void captureEdit(boolean rename) {
+        if (!initialized || restoring || nameBox == null) return;
+        if (editor().record(currentDraft(), rename, System.nanoTime())) {
+            scheduleJournal();
+            refreshSlotButtons();
+            updateEditorControls();
         }
+    }
+
+    private void finishCurrentEdit() {
+        if (!initialized) return;
+        captureEdit(false);
+        editor().endGroup();
+        draggingNode = -1;
+    }
+
+    private void scheduleJournal() {
+        journalPending = true;
+        journalDue = clientTicks + 10; // debounce rapid typing and slider/parameter changes
+    }
+
+    private void flushDrafts() {
+        if (!journalPending) return;
+        if (draftStore == null) { journalPending = false; return; }
+        Map<Integer, GrimoireEditorSlot.Stored> entries = new HashMap<>();
+        for (int i = 0; i < editors.size(); i++) {
+            var entry = editors.get(i).stored();
+            if (entry != null) entries.put(i, entry);
+        }
+        if (entries.equals(lastJournal)) {
+            journalPending = false;
+            return;
+        }
+        try {
+            draftStore.save(entries);
+            lastJournal = Map.copyOf(entries);
+            journalPending = false;
+            journalWarning = "";
+        } catch (IOException | RuntimeException e) {
+            journalPending = false; // retry on the next edit or close, not every frame
+            journalWarning = "Local draft autosave failed; keep the book open or save on the server.";
+            RealityUnfolded.LOGGER.warn("Unable to autosave local Grimoire drafts", e);
+        }
+    }
+
+    @Override public void removed() {
+        if (initialized) {
+            commitParameterEntry();
+            finishCurrentEdit();
+            scheduleJournal();
+            flushDrafts();
+        }
+        super.removed();
+    }
+
+    private void history(boolean redo) {
+        cancelParameterEntry();
+        finishCurrentEdit();
+        if (!(redo ? editor().redo() : editor().undo())) return;
+        restoreEditor(editor().current(), false);
+        status = redo ? "Edit redone." : "Edit undone.";
+        statusColor = MUTED;
+        scheduleJournal();
+        refreshSlotButtons();
+        updateEditorControls();
+    }
+
+    private void revert() {
+        cancelParameterEntry();
+        finishCurrentEdit();
+        if (!editor().revert(System.nanoTime())) return;
+        restoreEditor(editor().current(), true);
+        fitGraph();
+        status = "Restored saved instructions. Undo to recover the draft.";
+        statusColor = MUTED;
+        scheduleJournal();
+        refreshSlotButtons();
+        updateEditorControls();
+    }
+
+    private void check() {
+        commitParameterEntry();
+        finishCurrentEdit();
+        if (pending != null) return;
+        Draft submitted = currentDraft();
+        pending = new PendingRequest(editingSlot, submitted, true, clientTicks + 160);
+        ModNetwork.checkGraph(editingSlot, submitted.graph());
+        status = "Checking unsaved instructions on the server...";
+        statusColor = MUTED;
+        updateEditorControls();
+    }
+
+    private void save(boolean select) {
+        commitParameterEntry();
+        finishCurrentEdit();
+        if (pending != null) return;
+        // A recovered draft may predate a save from another client or session.
+        if (editor().conflict() || unreadableSlots.contains(editingSlot)) {
+            int slot = editingSlot;
+            String revision = editor().saved().revision();
+            minecraft.setScreen(new ConfirmScreen(confirmed -> {
+                minecraft.setScreen(this);
+                if (confirmed && editingSlot == slot && pending == null) submitSave(select, revision);
+            }, Component.literal("Replace the server-saved spell?"),
+                Component.literal("This local draft differs from the current server version. Replacing it is intentional; keeping the draft does not change the server."),
+                Component.literal("Replace saved"), Component.literal("Keep editing")));
+            return;
+        }
+        submitSave(select, editor().saved().revision());
+    }
+
+    private void submitSave(boolean select, String expectedRevision) {
+        Draft raw = currentDraft();
+        Draft submitted = new Draft(GrimoireData.normalizedName(editingSlot, raw.name()), raw.graph());
+        if (!raw.equals(submitted)) {
+            restoreEditor(submitted, false);
+            captureEdit(false);
+        }
+        // Journal first, so closing the screen or a failed server validation cannot lose edits.
+        scheduleJournal();
+        flushDrafts();
+        pending = new PendingRequest(editingSlot, submitted, false, clientTicks + 160);
+        ModNetwork.saveGraph(editingSlot, submitted.name(), submitted.graph(), select, expectedRevision);
+        status = "Saving graph instructions on the server...";
+        statusColor = MUTED;
+        updateEditorControls();
+    }
+
+    private void updateEditorControls() {
+        if (!initialized || undoButton == null) return;
+        undoButton.active = editor().canUndo() || draggingNode >= 0;
+        redoButton.active = editor().canRedo();
+        revertButton.active = editor().dirty();
+        saveButton.active = pending == null;
+        activateButton.active = pending == null;
+        checkButton.active = pending == null;
     }
 
     private void setRoot() {
         if (graph.node(selectedNode) != null) graph.setRootId(selectedNode);
+        captureEdit(false);
         updateInspectorControls();
     }
 
     private void adjustParameter(int direction) {
+        commitParameterEntry();
         graph.adjustParameter(selectedNode, direction, hasShiftDown());
+        captureEdit(false);
         updateInspectorControls();
     }
 
@@ -334,6 +583,34 @@ public final class GrimoireScreen extends Screen {
         graph.remove(selectedNode);
         selectedNode = -1;
         pendingWireNode = -1;
+        captureEdit(false);
+        updateInspectorControls();
+    }
+
+    private void cancelParameterEntry() {
+        if (parameterBox != null && parameterBox.isFocused()) {
+            setFocused(null);
+            parameterNode = -1;
+            updateInspectorControls();
+        }
+    }
+
+    private void commitParameterEntry() {
+        if (parameterBox == null || !parameterBox.isFocused() || !initialized) return;
+        var node = graph.node(parameterNode);
+        String input = parameterBox.getValue();
+        setFocused(null);
+        if (node != null) {
+            try {
+                var word = WordRegistry.presentation(node.word());
+                int value = GrimoireParameterInput.parse(word, input);
+                if (graph.setParameter(node.id(), value)) captureEdit(false);
+            } catch (IllegalArgumentException exception) {
+                status = exception.getMessage();
+                statusColor = 0xFFFF7474;
+            }
+        }
+        parameterNode = -1;
         updateInspectorControls();
     }
 
@@ -348,6 +625,7 @@ public final class GrimoireScreen extends Screen {
         deleteButton.visible = selected;
         parameterMinusButton.visible = parameterized;
         parameterPlusButton.visible = parameterized;
+        if (parameterBox != null) parameterBox.visible = parameterized && layout.parameter().w() >= 48;
         if (parameterized) {
             var spec = WordRegistry.presentation(node.word()).parameter();
             int value = node.integerArgument();
@@ -356,31 +634,47 @@ public final class GrimoireScreen extends Screen {
             var hint = net.minecraft.client.gui.components.Tooltip.create(Component.literal(
                 WordRegistry.presentation(node.word()).parameterLabel(value) + (spec.step() > 1 ? " (Shift: fine adjustment)" : "")));
             parameterMinusButton.setTooltip(hint); parameterPlusButton.setTooltip(hint);
-        }
+            if (parameterBox != null && (parameterNode != selectedNode || !parameterBox.isFocused())) {
+                String valueText = GrimoireParameterInput.display(WordRegistry.presentation(node.word()), value);
+                if (!parameterBox.getValue().equals(valueText)) parameterBox.setValue(valueText);
+                parameterNode = selectedNode;
+                parameterBox.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
+                    WordRegistry.presentation(node.word()).parameterLabel(value) + " - type a value and press Enter")));
+            }
+        } else parameterNode = -1;
     }
 
     public void acceptServerState(GrimoireStatePacket state) {
-        // Server snapshots update saved slots; they must never erase an in-flight local edit.
+        if (!initialized) { applySnapshot(state); return; }
+        commitParameterEntry();
+        finishCurrentEdit();
+        Draft visible = editor().current();
+        var request = pending;
         applySnapshot(state);
-        status = state.message();
-        statusColor = state.valid() ? 0xFF86D9B0 : 0xFFFF7474;
-        for (var entry : pendingSaves.entrySet()) {
-            int index = entry.getKey();
-            Draft local = index == editingSlot && nameBox != null ? currentDraft() : drafts.get(index);
-            var saved = slots.get(index);
-            if (state.valid() && saved.graph().equals(entry.getValue().graph())
-                && Objects.equals(local, entry.getValue())) {
-                drafts.remove(index);
-            }
+        for (int i = 0; i < editors.size(); i++) {
+            Draft acknowledged = state.valid() && request != null && !request.check() && request.slot() == i
+                ? request.submitted() : null;
+            editors.get(i).accept(savedVersion(i), acknowledged);
         }
-        pendingSaves.entrySet().removeIf(entry -> slots.get(entry.getKey()).graph().equals(entry.getValue().graph()));
+        // Clean editors follow an external server change; dirty editors retain their working copy.
+        if (!visible.equals(editor().current())) restoreEditor(editor().current(), true);
+        if (request != null && !request.check()) pending = null;
+        status = (request != null && request.slot() != editingSlot ? "Spell " + (request.slot()+1) + ": " : "") + state.message();
+        statusColor = state.valid() ? 0xFF86D9B0 : 0xFFFF7474;
+        scheduleJournal();
+        flushDrafts();
         refreshSlotButtons();
+        updateEditorControls();
     }
 
     public void acceptServerFeedback(String message, boolean valid, int ignoredManifestations) {
-        if (!valid) pendingSaves.clear();
-        status = message;
+        var request = pending;
+        pending = null;
+        boolean earlier = request != null && (editingSlot != request.slot()
+            || nameBox != null && !currentDraft().graph().equals(request.submitted().graph()));
+        status = (earlier ? "Earlier draft: " : "") + message;
         statusColor = valid ? 0xFF86D9B0 : 0xFFFF7474;
+        updateEditorControls();
     }
 
     private void applySnapshot(GrimoireStatePacket state) {
@@ -396,18 +690,41 @@ public final class GrimoireScreen extends Screen {
     private void refreshSlotButtons() {
         for (int i = 0; i < slotButtons.size(); i++) {
             Button b = slotButtons.get(i);
-            String prefix = (i == editingSlot ? "> " : "") + (i + 1) + (i == selectedSlot ? "*" : "");
-            String label = b.getWidth() >= 75 ? prefix + " " + slots.get(i).name() : prefix;
+            var local = initialized ? editors.get(i) : null;
+            boolean dirty = local != null && local.dirty();
+            String marker = local != null && local.conflict() ? "!" : dirty ? "+" : "";
+            String prefix = (i == editingSlot ? ">" : "") + (i + 1) + (i == selectedSlot ? "*" : "") + marker;
+            String name = local == null ? slots.get(i).name() : local.current().name();
+            String label = b.getWidth() >= 75 ? prefix + " " + name : prefix;
             b.setMessage(Component.literal(trim(label, b.getWidth() - 4)));
             b.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
-                slots.get(i).name() + (i == selectedSlot ? " (active)" : "") + (i == editingSlot ? " (editing)" : ""))));
+                name + (i == selectedSlot ? " (active)" : "") + (i == editingSlot ? " (editing)" : "")
+                + (local != null && local.conflict() ? " - server changed" : dirty ? " - local draft" : ""))));
         }
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (parameterBox != null && parameterBox.isFocused()
+            && !parameterBox.isMouseOver(mouseX, mouseY)) commitParameterEntry();
+        if (nameBox != null && !nameBox.isMouseOver(mouseX, mouseY)) editor().endGroup();
+        if (draggingNode >= 0) finishCurrentEdit();
         if (super.mouseClicked(mouseX, mouseY, button)) return true;
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            if (categoryPicker && layout.wordList().contains(mouseX, mouseY)) {
+                int visible = (int)((mouseY-layout.wordList().y()) / PALETTE_ROW_HEIGHT);
+                int index = categoryScroll + visible;
+                var list = categories();
+                if (visible < paletteVisibleRows() && index >= 0 && index < list.size()) {
+                    selectedCategory = list.get(index);
+                    paletteScroll = 0;
+                    categoryPicker = false;
+                    refreshCategoryButtons();
+                }
+                return true;
+            }
+            categoryPicker = false;
+            refreshCategoryButtons();
             SpellWordPresentation paletteWord = paletteWordAt(mouseX, mouseY);
             if (paletteWord != null) {
                 paletteDrag = paletteWord;
@@ -429,6 +746,7 @@ public final class GrimoireScreen extends Screen {
                     status = connected ? "Glyphs connected." : "Cannot connect these glyphs.";
                     statusColor = connected ? MUTED : 0xFFFF7474;
                     pendingWireNode = -1;
+                    captureEdit(false);
                     return true;
                 }
                 int node = nodeAt(mouseX, mouseY);
@@ -453,6 +771,7 @@ public final class GrimoireScreen extends Screen {
                     pendingWireNode = -1;
                     status = "Connection removed.";
                     statusColor = MUTED;
+                    captureEdit(false);
                     return true;
                 }
             }
@@ -505,7 +824,10 @@ public final class GrimoireScreen extends Screen {
             paletteDrag = null;
             return true;
         }
-        draggingNode = -1;
+        if (draggingNode >= 0 && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            captureEdit(false); // one history entry for the entire gesture
+            draggingNode = -1;
+        }
         panning = false;
         return super.mouseReleased(mouseX, mouseY, button);
     }
@@ -548,12 +870,18 @@ public final class GrimoireScreen extends Screen {
         statusColor = MUTED;
         selectedNode = added.id();
         detailScroll = 0;
+        captureEdit(false);
         updateInspectorControls();
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
         if (layout.wordList().contains(mouseX, mouseY)) {
+            if (categoryPicker) {
+                categoryScroll = Math.max(0, Math.min(Math.max(0, categories().size()-paletteVisibleRows()),
+                    categoryScroll - (int)Math.signum(delta)));
+                return true;
+            }
             int maximum = Math.max(0, filteredWords().size() - paletteVisibleRows());
             paletteScroll = Math.max(0, Math.min(maximum, paletteScroll - (int) Math.signum(delta) * 2));
             return true;
@@ -571,8 +899,27 @@ public final class GrimoireScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (parameterBox != null && parameterBox.isFocused()) {
+            if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+                commitParameterEntry(); return true;
+            }
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+                cancelParameterEntry(); return true;
+            }
+        }
+        if (hasControlDown() && !searchBox.isFocused()) {
+            if (keyCode == GLFW.GLFW_KEY_Z || keyCode == GLFW.GLFW_KEY_Y) {
+                history(keyCode == GLFW.GLFW_KEY_Y || hasShiftDown());
+                return true;
+            }
+            if (keyCode == GLFW.GLFW_KEY_S) { save(false); return true; }
+        }
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE && categoryPicker) {
+            categoryPicker = false; refreshCategoryButtons(); return true;
+        }
         if ((keyCode == GLFW.GLFW_KEY_DELETE || keyCode == GLFW.GLFW_KEY_BACKSPACE)
-            && !searchBox.isFocused() && !nameBox.isFocused()) {
+            && !searchBox.isFocused() && !nameBox.isFocused()
+            && (parameterBox == null || !parameterBox.isFocused())) {
             deleteSelected();
             return true;
         }
@@ -613,13 +960,17 @@ public final class GrimoireScreen extends Screen {
         drawInspector(graphics);
         drawFooter(graphics);
         updateInspectorControls();
+        updateEditorControls();
         super.render(graphics, mouseX, mouseY, partialTick);
         // A single short help line when hovering; description is available in Details after placement.
         var hover = paletteWordAt(mouseX, mouseY);
         if (hover != null && paletteDrag == null) {
             graphics.renderTooltip(font, Component.literal(trim(hover.displayName() + " - click or drag", width-24)), mouseX, mouseY);
         } else if (layout.status().contains(mouseX, mouseY)) {
-            graphics.renderTooltip(font, Component.literal(status), mouseX, mouseY);
+            String fullStatus = (editor().conflict() ? "A newer server spell exists. " : "")
+                + (editor().dirty() ? "Unsaved draft. " : "") + status
+                + (journalWarning.isEmpty() ? "" : " " + journalWarning);
+            graphics.renderTooltip(font, font.split(Component.literal(fullStatus), Math.max(1, Math.min(width - 24, 240))), mouseX, mouseY);
         } else if (insideCanvas(mouseX, mouseY) && paletteDrag == null && draggingNode < 0 && !panning && pendingWireNode < 0) {
             var port = outputPortAt(mouseX, mouseY);
             if (port != null) {
@@ -652,16 +1003,30 @@ public final class GrimoireScreen extends Screen {
     private void drawGrid(GuiGraphics g) {
         var c = layout.canvas();
         int step = Math.max(12, scaled(32));
+        // A restrained point constellation, not an engineering grid. Limit work on huge framebuffers.
+        step = Math.max(28, Math.max(step, Math.max(c.w(), c.h()) / 25));
         int x0 = c.x() + Math.floorMod((int)panX, step);
         int y0 = c.y() + Math.floorMod((int)panY, step);
         for (int x = x0; x < c.right(); x += step)
-            g.vLine(x, c.y(), c.bottom()-1, 0x202D2141);
-        for (int y = y0; y < c.bottom(); y += step)
-            g.hLine(c.x(), c.right()-1, y, 0x202D2141);
+            for (int y = y0; y < c.bottom(); y += step)
+                g.fill(x, y, x+1, y+1, 0x70564471);
     }
 
     private void drawPalette(GuiGraphics g, int mouseX, int mouseY) {
         var r = layout.wordList();
+        if (categoryPicker) {
+            var categories = categories();
+            categoryScroll = Math.max(0, Math.min(categoryScroll, categories.size()-paletteVisibleRows()));
+            for (int visible = 0; visible < paletteVisibleRows() && categoryScroll+visible < categories.size(); visible++) {
+                String value = categories.get(categoryScroll+visible);
+                int y = r.y() + visible*PALETTE_ROW_HEIGHT;
+                boolean hovered = r.contains(mouseX, mouseY) && mouseY >= y && mouseY < y+PALETTE_ROW_HEIGHT;
+                g.fill(r.x(), y, r.right()-5, y+PALETTE_ROW_HEIGHT-1, hovered ? 0xFF513368 : 0xFF2B2038);
+                g.drawString(font, trim((value.equals(selectedCategory) ? "> " : "") + displayCategory(value), r.w()-12),
+                    r.x()+4, y+5, value.equals(selectedCategory) ? GOLD : TEXT, false);
+            }
+            return;
+        }
         var filtered = filteredWords();
         paletteScroll = Math.max(0, Math.min(paletteScroll, filtered.size()-paletteVisibleRows()));
         for (int visible = 0; visible < paletteVisibleRows(); visible++) {
@@ -702,15 +1067,26 @@ public final class GrimoireScreen extends Screen {
     }
 
     private void drawWire(GuiGraphics graphics, int x1, int y1, int x2, int y2, int color) {
-        int middle = (x1 + x2) / 2;
-        line(graphics, x1, y1, middle, y1, color);
-        line(graphics, middle, y1, middle, y2, color);
-        line(graphics, middle, y2, x2, y2, color);
+        double lead = Math.max(3, Math.min(scaled(88), Math.abs(x2-x1)*0.5 + Math.abs(y2-y1)*0.2));
+        double previousX = x1, previousY = y1;
+        int segments = Math.max(4, Math.min(14, (Math.abs(x2-x1)+Math.abs(y2-y1))/14));
+        for (int i = 1; i <= segments; i++) {
+            double t = i/(double)segments, u = 1-t;
+            double x = u*u*u*x1 + 3*u*u*t*(x1+lead) + 3*u*t*t*(x2-lead) + t*t*t*x2;
+            double y = u*u*u*y1 + 3*u*u*t*y1 + 3*u*t*t*y2 + t*t*t*y2;
+            drawThreadSegment(graphics, previousX, previousY, x, y, color);
+            previousX = x; previousY = y;
+        }
     }
 
-    private void line(GuiGraphics graphics, int x1, int y1, int x2, int y2, int color) {
-        if (x1 == x2) graphics.fill(x1 - 1, Math.min(y1, y2), x1 + 1, Math.max(y1, y2) + 1, color);
-        else graphics.fill(Math.min(x1, x2), y1 - 1, Math.max(x1, x2) + 1, y1 + 1, color);
+    private void drawThreadSegment(GuiGraphics g, double x1, double y1, double x2, double y2, int color) {
+        double dx = x2-x1, dy = y2-y1, length = Math.hypot(dx,dy);
+        if (length < 0.1) return;
+        g.pose().pushPose();
+        g.pose().translate(x1, y1, 0);
+        g.pose().mulPose(Axis.ZP.rotation((float)Math.atan2(dy,dx)));
+        g.fill(0,-1,(int)Math.ceil(length)+1,1,color);
+        g.pose().popPose();
     }
 
     private void drawNodes(GuiGraphics graphics, int mouseX, int mouseY) {
@@ -719,7 +1095,7 @@ public final class GrimoireScreen extends Screen {
             int y = worldToScreenY(node.y());
             int w = scaled(NODE_WIDTH);
             int h = scaled(NODE_HEIGHT);
-            int border = node.id() == selectedNode || node.id() == graph.rootId() ? GOLD : 0xFF756188;
+            int border = node.id() == graph.rootId() ? GOLD : node.id() == selectedNode ? VIOLET : 0xFF756188;
             if (h < 8 || w < 14) {
                 graphics.fill(x, y, x+w, y+h, border);
                 continue;
@@ -730,11 +1106,12 @@ public final class GrimoireScreen extends Screen {
             graphics.fill(x+3, y+1, x+w-3, y+h-1, node.id() == selectedNode ? 0xFF513068 : 0xFF2C203C);
             SpellWordPresentation presentation = WordRegistry.presentation(node.word());
             String glyphLabel = presentation.glyph() + " " + presentation.displayName();
-            if (h >= 13 && w >= 22) graphics.drawString(font, trim(glyphLabel, w-14), x+7, y+Math.max(2, (h-8)/2-(h>=31 ? 6 : 0)), TEXT, false);
+            boolean hasDetail = node.legacyTargeting() || presentation.hasPlayerParameter() || node.id() == graph.rootId();
+            if (h >= 13 && w >= 22) graphics.drawString(font, trim(glyphLabel, w-14), x+7, y+Math.max(2, (h-8)/2-(h>=31 && hasDetail ? 6 : 0)), TEXT, false);
             if (h >= 31 && w >= 60) {
                 String detail = node.legacyTargeting() ? "Legacy targeting"
                     : presentation.hasPlayerParameter() ? presentation.parameterLabel(node.integerArgument())
-                    : presentation.subcategory();
+                    : node.id() == graph.rootId() ? "Spell start" : "";
                 graphics.drawString(font, trim(detail, w - 16), x + 7, y + 20, 0xFFB7A5CE, false);
             }
             Point input = inputPoint(node);
@@ -768,7 +1145,9 @@ public final class GrimoireScreen extends Screen {
     }
 
     private int maxDetailScroll() {
-        return Math.max(0, detailLines().size()*10 + 25 - layout.inspectorText().h());
+        var node = graph.node(selectedNode);
+        int parameterLine = node != null && WordRegistry.presentation(node.word()).hasPlayerParameter() ? 12 : 0;
+        return Math.max(0, detailLines().size()*10 + 25 + parameterLine - layout.inspectorText().h());
     }
 
     private void drawInspector(GuiGraphics g) {
@@ -784,6 +1163,10 @@ public final class GrimoireScreen extends Screen {
             int y = r.y()+3-detailScroll;
             g.drawString(font, trim(word.glyph()+" "+word.displayName(), r.w()-6), r.x()+3, y, GOLD, false);
             y += 14;
+            if (word.hasPlayerParameter()) {
+                g.drawString(font, trim(word.parameterLabel(node.integerArgument()), r.w()-6), r.x()+3, y, VIOLET, false);
+                y += 12;
+            }
             for (var line : detailLines()) {
                 g.drawString(font, line, r.x()+3, y, TEXT, false);
                 y += 10;
@@ -791,35 +1174,30 @@ public final class GrimoireScreen extends Screen {
             if (node.id() == graph.rootId()) g.drawString(font, "Spell start", r.x()+3, y, GOLD, false);
         }
         g.disableScissor();
-        if (node != null) {
-            var word = WordRegistry.presentation(node.word());
-            var pr = layout.parameter();
-            if (word.hasPlayerParameter() && pr.visible()) {
-                g.drawCenteredString(font, trim(word.parameterLabel(node.integerArgument()), pr.w()-46),
-                    pr.x()+pr.w()/2, pr.y()+Math.max(0,(pr.h()-8)/2), TEXT);
-            }
-        }
     }
 
     private void drawFooter(GuiGraphics g) {
         var r = layout.status();
         if (!r.visible()) return;
         // The quote remains informational; authoritative validation happens on save/cast.
-        String key = SpellGraphCodec.encode(graph);
-        if (!key.equals(summaryKey) || summary == null) {
-            summaryKey = key;
+        if (summaryGraph != graph || summaryRevision != graph.semanticRevision() || summary == null) {
+            summaryGraph = graph;
+            summaryRevision = graph.semanticRevision();
             summary = SpellGraphAnalysis.summarize(graph);
         }
-        String mana = summary.informationalManaCost() < 0 ? "Mana: --" : "Mana: " + summary.informationalManaCost();
+        String mana = summary.informationalManaCost() < 0 ? "Entry: --" : "Entry: " + summary.informationalManaCost() + (summary.laterCosts() ? "+" : "") + " mana";
         String loose = summary.disconnectedNodes() > 0 ? " | " + summary.disconnectedNodes() + " loose" : "";
-        String line = mana + loose + "  |  " + status;
+        String dirty = editor().conflict() ? "Conflict | " : editor().dirty()
+            ? (journalWarning.isEmpty() ? "Draft | " : "Draft (local!) | ") : "";
+        String warning = journalWarning.isEmpty() ? "" : " | Draft storage!";
+        String line = dirty + mana + loose + warning + "  |  " + status;
         g.enableScissor(r.x(), r.y(), r.right(), r.bottom());
         g.drawString(font, trim(line, r.w()-2), r.x(), r.y()+Math.max(0,(r.h()-8)/2), statusColor, false);
         g.disableScissor();
     }
 
     private SpellWordPresentation paletteWordAt(double mouseX, double mouseY) {
-        if (!layout.wordList().contains(mouseX, mouseY)) return null;
+        if (categoryPicker || !layout.wordList().contains(mouseX, mouseY)) return null;
         int visible = (int)((mouseY-layout.wordList().y())/PALETTE_ROW_HEIGHT);
         var filtered = filteredWords();
         if (visible >= paletteVisibleRows()) return null;
@@ -897,4 +1275,5 @@ public final class GrimoireScreen extends Screen {
     private record Point(int x, int y) {}
     private record PortHit(int nodeId, SpellPort port) {}
 }
+
 

@@ -45,13 +45,17 @@ class GrimoireLayoutTest {
         checkGroup(l.header(),Arrays.asList(l.headerButtons()));
         checkGroup(l.words(),List.of(l.search(),l.categories(),l.wordList()));
         checkGroup(l.details(),List.of(l.inspectorText(),l.parameter(),l.inspectorActions()));
-        checkGroup(l.footer(),List.of(l.name(),l.save(),l.activate(),l.status(),l.slots()));
+        checkGroup(l.footer(),List.of(l.name(),l.revert(),l.save(),l.activate(),l.status(),l.slots()));
         var slots = java.util.stream.IntStream.range(0,8).mapToObj(i -> l.slot(i,8)).toList();
         checkGroup(l.slots(),slots);
         assertTrue(slots.stream().allMatch(s -> s.w() >= 30 && s.h() >= 16));
         assertTrue(l.canvas().w() >= 192 && l.canvas().h() >= 90);
         if(l.words().visible()) assertTrue(l.visibleRows() >= 2);
-        assertTrue(l.name().visible() && l.save().visible() && l.activate().visible());
+        assertTrue(l.name().visible() && l.revert().visible() && l.save().visible() && l.activate().visible());
+        assertTrue(l.name().w() >= 100);
+        assertTrue(l.revert().w() >= 40);
+        assertTrue(l.headerButtons()[1].w() >= 28 && l.headerButtons()[6].w() >= 36);
+        assertTrue(Arrays.stream(l.headerButtons()).allMatch(GrimoireLayout.Rect::visible));
     }
 
     private static void checkGroup(GrimoireLayout.Rect parent,List<GrimoireLayout.Rect> children) {

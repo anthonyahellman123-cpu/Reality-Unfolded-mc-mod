@@ -77,7 +77,7 @@ public final class GrimoireData {
     public void saveSlot(int slot, String name, String source, String graph) {
         int safeSlot = clampSlot(slot);
         tag.remove(legacyKey(safeSlot));
-        tag.putString(nameKey(safeSlot), sanitize(name, MAX_NAME_LENGTH, "Spell " + (safeSlot + 1)));
+        tag.putString(nameKey(safeSlot), normalizedName(safeSlot, name));
         tag.putString(sourceKey(safeSlot), sanitize(source, MAX_SOURCE_LENGTH, ""));
         tag.putString(graphKey(safeSlot), sanitize(graph, MAX_GRAPH_LENGTH, ""));
     }
@@ -90,6 +90,10 @@ public final class GrimoireData {
 
     public static boolean isValidSlot(int slot) {
         return slot >= 0 && slot < SLOT_COUNT;
+    }
+
+    public static String normalizedName(int slot, String name) {
+        return sanitize(name, MAX_NAME_LENGTH, "Spell " + (clampSlot(slot) + 1));
     }
 
     private static String sanitize(String value, int maximum, String fallback) {
@@ -121,6 +125,7 @@ public final class GrimoireData {
     public record SpellSlot(String name, String source, String graph, boolean legacyTargeting) {
         public SpellSlot(String name, String source, String graph) { this(name, source, graph, false); }
         public SpellSlot(String name, String source) { this(name, source, ""); }
+        public String revision() { return GrimoireSlotRevision.of(name, source, graph, legacyTargeting); }
     }
 
     public record Snapshot(int selectedSlot, List<SpellSlot> slots) {
@@ -129,3 +134,4 @@ public final class GrimoireData {
         }
     }
 }
+

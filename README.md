@@ -8,7 +8,7 @@ Build a spell from independent words, save it in a player-owned Grimoire slot an
 
 ## First spell
 
-Use matching builds on the client and server. Protocol 11 carries the new targeting and presentation state. Get both items from Tools & Utilities in creative mode or use these commands with permission.
+Use matching builds on the client and server. Protocol 12 adds revision-checked Grimoire saves and read-only graph checks; client and server must match. Get both items from Tools & Utilities in creative mode or use these commands with permission.
 
 ```text
 /give @s reality_unfolded:grimoire
@@ -17,10 +17,22 @@ Use matching builds on the client and server. Protocol 11 carries the new target
 
 1. Right-click the Grimoire. Choose one of your eight slots and name the spell.
 2. Drag **Orb**, **Flight**, **Velocity**, **Rise**, **Timer**, **Retrace** and another **Timer** onto the canvas. Connect the output of each glyph to the next input. Set Orb as the root.
-3. Set Velocity to 0.7 blocks per tick and both timers to 16 ticks. Shift-click a timer button for one-tick steps.
-4. Choose **Save + Active**. Close the book, face level ground with open space above it and right-click with the gauntlet. The orb should climb, retrace the same curve and disappear.
+3. Set Velocity to 0.7 blocks per tick and both timers to 16 ticks. Type exact values in Details, or Shift-click a timer button for one-tick steps.
+4. Choose **Save + use**. Close the book, face level ground with open space above it and right-click with the gauntlet. The orb should climb, retrace the same curve and disappear.
 
 The server validates each save. The book accesses your knowledge, so swapping physical books leaves the player’s spells intact.
+
+## Grimoire editor
+
+- **Words / Details:** the side panels adapt to the scaled GUI size. At high GUI scales only one opens at a time; on a wide screen both can be shown. Search across the vocabulary or open the category picker.
+- **Canvas:** click a word to append it to an available single output, or drag it to place it freely. Click an output and then an input to connect; right-click an output to unlink. Scroll to zoom, middle-drag to pan, and Fit to center the graph.
+- **Details:** select a glyph and type an exact parameter, press Enter, or use the adjustment buttons. Velocity takes blocks/tick (e.g. 0.7); `read` copies movement instead. The first glyph is the spell start unless changed.
+- **Undo / Redo:** Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z. Each slot has bounded independent history; dragging a glyph is one edit. Revert restores the server-saved version and is undoable within the session.
+- **Drafts:** edits are journaled on the client, per player and world/server, including on close. A `+` marks an unsaved slot; `!` means the saved slot changed after the draft was started. Drafts do not synchronize to other clients. Reopening a saved slot never silently uploads a draft. Save explicitly; a conflicting draft requires confirmation and the server rejects stale revisions. The history itself is session-local.
+- **Check:** validates the unsaved graph and quotes the same entry payment used by casting. It does not save, select, cast or consume mana. Loose glyphs are ignored by the executable path. A safe graph may still resolve to nothing in a particular world; future payments, e.g. CHAIN/TIMER, remain context-dependent.
+- **Save** and **Save + use:** only these submit changes to the server. Save + use also selects the cast slot (nonempty graph).
+
+The draft journal is stored under the Minecraft instance's `reality_unfolded/drafts` directory. A disk or world-identity failure leaves existing data untouched and displays a warning; only the server-saved slot is authoritative. The new canvas is a private playtest UI, not a final art pass.
 
 ## All 50 registered words
 
@@ -71,4 +83,5 @@ Permission level 2 is required. Spaces and arrows separate words. These examples
 
 Use Java 17 and `./gradlew test build`. The [build workflow](.github/workflows/build.yml) also runs an opt-in dedicated-server fixture in a separate disposable world and checks that the fixture stays out of the packaged mod. See the [0.7.3 checkpoint](docs/impact-convergence.md) for its coverage and remaining playtests.
 
-The current implementation includes mana, physical forms, programmable branches, saved graphs and client visuals. The open-book interface, general functions and macros, progression, Domains and restart-safe continuation storage remain future work. Earlier [Void Motion notes](docs/void-motion-playtest.md) document the previous build.
+The current implementation includes mana, physical forms, programmable branches, saved graphs and client visuals. Final open-book art, general functions and macros, progression, Domains and restart-safe continuation storage remain future work. Earlier [Void Motion notes](docs/void-motion-playtest.md) document the previous build.
+

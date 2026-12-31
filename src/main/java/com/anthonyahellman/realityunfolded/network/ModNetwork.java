@@ -14,7 +14,7 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class ModNetwork {
-    private static final String PROTOCOL = "11";
+    private static final String PROTOCOL = "12";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
         new ResourceLocation(RealityUnfolded.MOD_ID, "main"),
         () -> PROTOCOL,
@@ -56,6 +56,11 @@ public final class ModNetwork {
             .decoder(SpellVisualPacket::decode)
             .consumerMainThread(SpellVisualPacket::handle)
             .add();
+        CHANNEL.messageBuilder(CheckGrimoireGraphPacket.class, packetId++, NetworkDirection.PLAY_TO_SERVER)
+            .encoder(CheckGrimoireGraphPacket::encode)
+            .decoder(CheckGrimoireGraphPacket::decode)
+            .consumerMainThread(CheckGrimoireGraphPacket::handle)
+            .add();
     }
 
     public static void visual(ServerLevel level, SpellVisualPacket.Kind kind, Vec3 from, Vec3 to, float radius) {
@@ -88,8 +93,12 @@ public final class ModNetwork {
             GrimoireStatePacket.from(snapshot, message, valid, manifestations, false));
     }
 
-    public static void saveGraph(int slot, String name, String graph, boolean select) {
-        CHANNEL.sendToServer(new SaveGrimoireSlotPacket(slot, name, graph, select));
+    public static void saveGraph(int slot, String name, String graph, boolean select, String expectedRevision) {
+        CHANNEL.sendToServer(new SaveGrimoireSlotPacket(slot, name, graph, select, expectedRevision));
+    }
+
+    public static void checkGraph(int slot, String graph) {
+        CHANNEL.sendToServer(new CheckGrimoireGraphPacket(slot, graph));
     }
 
     public static void validateDraft(String source) {
@@ -112,3 +121,4 @@ public final class ModNetwork {
             || player.getOffhandItem().is(ModItems.GRIMOIRE.get());
     }
 }
+

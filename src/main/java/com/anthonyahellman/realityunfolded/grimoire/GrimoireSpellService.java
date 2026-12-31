@@ -1,6 +1,7 @@
 package com.anthonyahellman.realityunfolded.grimoire;
 
 import com.anthonyahellman.realityunfolded.RealityUnfolded;
+import com.anthonyahellman.realityunfolded.mana.SpellManaCost;
 import com.anthonyahellman.realityunfolded.spell.SpellCastService;
 import com.anthonyahellman.realityunfolded.spell.SpellDebug;
 import com.anthonyahellman.realityunfolded.spell.SpellParser;
@@ -55,16 +56,8 @@ public final class GrimoireSpellService {
                 data.saveSlot(slot, name, "", SpellGraphCodec.encode(graph));
                 return Result.success("Empty instructions saved.", 0);
             }
-            // Only an existing node in the same saved slot can retain compatibility behavior.
-            if (graph.nodes().stream().anyMatch(SpellGraphDraft.Node::legacyTargeting)) {
-                SpellGraphDraft original = graph(data.slot(slot));
-                for (var node : graph.nodes()) {
-                    if (!node.legacyTargeting()) continue;
-                    var saved = original.node(node.id());
-                    if (saved == null || !saved.legacyTargeting() || saved.word() != node.word()) {
-                        return Result.failure("Use OTHER on new glyphs to exclude the caster.");
-                    }
-                }
+            if (!permitsLegacyTargeting(data.slot(slot), graph)) {
+                return Result.failure("Use OTHER on new glyphs to exclude the caster.");
             }
             SpellProgram program = SpellGraphCompiler.compile(graph);
             String canonicalGraph = SpellGraphCodec.encode(graph);
@@ -76,6 +69,51 @@ public final class GrimoireSpellService {
             SpellDebug.validation("visual graph", exception.getMessage());
             return Result.failure("Unsafe graph rejected: " + exception.getMessage());
         }
+    }
+
+    /** Compare-and-save protects a slot changed since the editor's last server snapshot. */
+    public static Result saveGraphIfRevision(GrimoireData data, int slot, String expectedRevision,
+                                             String name, String encodedGraph, boolean select) {
+        if (!GrimoireData.isValidSlot(slot)) return Result.failure("Spell slot is out of range.");
+        if (!data.slot(slot).revision().equals(expectedRevision)) {
+            return Result.failure("Saved spell changed on the server. Review the draft before replacing it.");
+        }
+        return saveGraph(data, slot, name, encodedGraph, select);
+    }
+
+    /** Dry run: compile and quote a draft, without saving, casting or spending any mana. */
+    public static Result checkGraph(GrimoireData data, int slot, String encodedGraph) {
+        if (!GrimoireData.isValidSlot(slot)) return Result.failure("Spell slot is out of range.");
+        try {
+            SpellGraphDraft graph = SpellGraphCodec.decode(encodedGraph);
+            if (!permitsLegacyTargeting(data.slot(slot), graph)) {
+                return Result.failure("Use OTHER on new glyphs to exclude the caster.");
+            }
+            SpellProgram program = SpellGraphCompiler.compile(graph);
+            SpellManaCost.Plan plan = SpellManaCost.plan(program);
+            int initialMana = SpellManaCost.entryPayment(program, plan);
+            int manifestations = SpellProgramAnalysis.estimatedManifestations(program);
+            int loose = graph.nodes().size() - SpellGraphCompiler.connectedNodeIds(graph).size();
+            String quote = "Safe graph | " + initialMana + " entry mana"
+                + (plan.segmented() || program.hasChain() ? " + later costs" : "")
+                + " | " + manifestations + " estimated forms"
+                + (loose > 0 ? " | " + loose + " loose glyphs ignored" : "");
+            return Result.success(quote, manifestations);
+        } catch (SpellValidationException | IllegalStateException exception) {
+            return Result.failure("Check failed: " + exception.getMessage());
+        }
+    }
+
+    private static boolean permitsLegacyTargeting(GrimoireData.SpellSlot slot, SpellGraphDraft graph)
+        throws SpellValidationException {
+        if (graph.nodes().stream().noneMatch(SpellGraphDraft.Node::legacyTargeting)) return true;
+        SpellGraphDraft original = graph(slot);
+        for (var node : graph.nodes()) {
+            if (!node.legacyTargeting()) continue;
+            var saved = original.node(node.id());
+            if (saved == null || !saved.legacyTargeting() || saved.word() != node.word()) return false;
+        }
+        return true;
     }
 
     public static Result select(GrimoireData data, int slot) {
@@ -142,3 +180,4 @@ public final class GrimoireSpellService {
         }
     }
 }
+

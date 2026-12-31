@@ -8,18 +8,19 @@ import net.minecraftforge.network.NetworkEvent;
 
 import java.util.function.Supplier;
 
-public record SaveGrimoireSlotPacket(int slot, String name, String graph, boolean select) {
+public record SaveGrimoireSlotPacket(int slot, String name, String graph, boolean select, String expectedRevision) {
     public static void encode(SaveGrimoireSlotPacket packet, FriendlyByteBuf buffer) {
         buffer.writeVarInt(packet.slot);
         buffer.writeUtf(packet.name, GrimoireData.MAX_NAME_LENGTH);
         buffer.writeUtf(packet.graph, GrimoireData.MAX_GRAPH_LENGTH);
         buffer.writeBoolean(packet.select);
+        buffer.writeUtf(packet.expectedRevision, 64);
     }
 
     public static SaveGrimoireSlotPacket decode(FriendlyByteBuf buffer) {
         return new SaveGrimoireSlotPacket(buffer.readVarInt(),
             buffer.readUtf(GrimoireData.MAX_NAME_LENGTH),
-            buffer.readUtf(GrimoireData.MAX_GRAPH_LENGTH), buffer.readBoolean());
+            buffer.readUtf(GrimoireData.MAX_GRAPH_LENGTH), buffer.readBoolean(), buffer.readUtf(64));
     }
 
     public static void handle(SaveGrimoireSlotPacket packet, Supplier<NetworkEvent.Context> contextSupplier) {
@@ -33,13 +34,9 @@ public record SaveGrimoireSlotPacket(int slot, String name, String graph, boolea
             ModNetwork.feedback(player, "INVALID: Hold the Grimoire while editing.", false, -1);
             return;
         }
-        GrimoireSpellService.Result result = GrimoireSpellService.saveGraph(
-            GrimoireData.get(player), packet.slot, packet.name, packet.graph, packet.select);
-        if (result.success()) {
-            ModNetwork.updateGrimoire(player,
-                result.message(), true, result.manifestations());
-        } else {
-            ModNetwork.feedback(player, result.message(), false, -1);
-        }
+        GrimoireSpellService.Result result = GrimoireSpellService.saveGraphIfRevision(
+            GrimoireData.get(player), packet.slot, packet.expectedRevision, packet.name, packet.graph, packet.select);
+        // Always return the authoritative library, including on a revision conflict.
+        ModNetwork.updateGrimoire(player, result.message(), result.success(), result.manifestations());
     }
 }

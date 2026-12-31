@@ -180,4 +180,53 @@ class GrimoireSpellServiceTest {
         assertEquals(3, graph.edges().size());
         assertEquals(SpellWordId.BOLT, graph.node(graph.rootId()).word());
     }
+
+    @Test
+    void revisionGuardRejectsStaleEditorWithoutOverwritingServerSpell() {
+        GrimoireData data = new GrimoireData(new CompoundTag());
+        String older = data.slot(0).revision();
+        SpellGraphDraft draft = new SpellGraphDraft();
+        draft.add(SpellWordId.BOLT, 0, 0);
+        String graph = SpellGraphCodec.encode(draft);
+        assertTrue(GrimoireSpellService.saveGraphIfRevision(data, 0, older, "First", graph, false).success());
+        String newer = data.slot(0).revision();
+        assertFalse(GrimoireSpellService.saveGraphIfRevision(data, 0, older, "Stale", graph, false).success());
+        assertEquals("First", data.slot(0).name());
+        assertEquals(newer, data.slot(0).revision());
+        assertTrue(GrimoireSpellService.saveGraphIfRevision(data, 0, newer, "Confirmed", graph, false).success());
+        assertEquals("Confirmed", data.slot(0).name());
+    }
+
+    @Test
+    void dryRunQuotesWithoutSavingOrSelecting() {
+        GrimoireData data = new GrimoireData(new CompoundTag());
+        GrimoireData.Snapshot before = data.snapshot();
+        SpellGraphDraft draft = new SpellGraphDraft();
+        int bolt = draft.add(SpellWordId.BOLT, 0, 0).id();
+        int effect = draft.add(SpellWordId.IGNITE, 150, 0).id();
+        draft.connect(bolt, SpellPort.NEXT, effect);
+        draft.add(SpellWordId.ORB, 0, 100); // loose and not executable
+        var check = GrimoireSpellService.checkGraph(data, 4, SpellGraphCodec.encode(draft));
+        assertTrue(check.success(), check.message());
+        assertTrue(check.message().contains("entry mana"));
+        assertTrue(check.message().contains("loose glyphs ignored"));
+        assertEquals(before, data.snapshot());
+        var empty = GrimoireSpellService.checkGraph(data, 4, SpellGraphCodec.encode(new SpellGraphDraft()));
+        assertFalse(empty.success());
+        assertEquals(before, data.snapshot());
+    }
+
+    @Test
+    void dryRunRejectsUnpaidCycleAndInvalidSlot() {
+        GrimoireData data = new GrimoireData(new CompoundTag());
+        SpellGraphDraft draft = new SpellGraphDraft();
+        int a = draft.add(SpellWordId.BOLT, 0, 0).id();
+        int b = draft.add(SpellWordId.IGNITE, 150, 0).id();
+        draft.connect(a, SpellPort.NEXT, b);
+        draft.connect(b, SpellPort.NEXT, a);
+        String graph = SpellGraphCodec.encode(draft);
+        assertFalse(GrimoireSpellService.checkGraph(data, 0, graph).success());
+        assertFalse(GrimoireSpellService.checkGraph(data, -1, graph).success());
+    }
 }
+

@@ -19,10 +19,12 @@ public final class SpellGraphDraft {
     private final List<Edge> edges = new ArrayList<>();
     private int rootId = -1;
     private int nextId;
+    private long semanticRevision;
 
     public List<Node> nodes() { return List.copyOf(nodes); }
     public List<Edge> edges() { return List.copyOf(edges); }
     public int rootId() { return rootId; }
+    public long semanticRevision() { return semanticRevision; }
 
     public Node add(SpellWordId word, int x, int y) {
         if (nodes.size() >= MAX_NODES) return null;
@@ -31,6 +33,7 @@ public final class SpellGraphDraft {
         int id = allocateId();
         Node node = new Node(id, word, argument, clampCoordinate(x), clampCoordinate(y));
         nodes.add(node);
+        semanticRevision++;
         if (rootId < 0) rootId = node.id();
         return node;
     }
@@ -44,11 +47,12 @@ public final class SpellGraphDraft {
 
     public void addLoaded(Node node) {
         nodes.add(node);
+        semanticRevision++;
         nextId = Math.max(nextId, node.id() + 1);
     }
 
-    public void addLoaded(Edge edge) { edges.add(edge); }
-    public void setRootId(int value) { rootId = value; }
+    public void addLoaded(Edge edge) { edges.add(edge); semanticRevision++; }
+    public void setRootId(int value) { if (rootId != value) { rootId = value; semanticRevision++; } }
 
     public void move(int id, int x, int y) {
         for (int i = 0; i < nodes.size(); i++) {
@@ -73,9 +77,28 @@ public final class SpellGraphDraft {
             if (parameter == null) return;
             int argument = Math.max(parameter.minimum(), Math.min(parameter.maximum(),
                 node.integerArgument() + Integer.compare(direction, 0) * (fine ? 1 : parameter.step())));
-            nodes.set(i, new Node(id, node.word(), argument, node.x(), node.y(), node.legacyTargeting()));
+            if (argument != node.integerArgument()) {
+                nodes.set(i, new Node(id, node.word(), argument, node.x(), node.y(), node.legacyTargeting()));
+                semanticRevision++;
+            }
             return;
         }
+    }
+
+    /** Sets an exact player parameter without silently clamping invalid typed values. */
+    public boolean setParameter(int id, int value) {
+        for (int i = 0; i < nodes.size(); i++) {
+            Node node = nodes.get(i);
+            if (node.id() != id) continue;
+            var spec = WordRegistry.presentation(node.word()).parameter();
+            if (spec == null || value < spec.minimum() || value > spec.maximum()) return false;
+            if (value != node.integerArgument()) {
+                nodes.set(i, new Node(id, node.word(), value, node.x(), node.y(), node.legacyTargeting()));
+                semanticRevision++;
+            }
+            return true;
+        }
+        return false;
     }
 
     public boolean connect(int from, SpellPort port, int to) {
@@ -85,16 +108,17 @@ public final class SpellGraphDraft {
         if (edges.size() >= MAX_EDGES) return false;
         Edge edge = new Edge(from, to, port);
         if (!edges.contains(edge)) edges.add(edge);
+        semanticRevision++;
         return true;
     }
 
     public void disconnect(int from, SpellPort port) {
-        edges.removeIf(edge -> edge.from() == from && edge.port() == port);
+        if (edges.removeIf(edge -> edge.from() == from && edge.port() == port)) semanticRevision++;
     }
 
     public void remove(int id) {
-        nodes.removeIf(node -> node.id() == id);
-        edges.removeIf(edge -> edge.from() == id || edge.to() == id);
+        if (nodes.removeIf(node -> node.id() == id)) semanticRevision++;
+        if (edges.removeIf(edge -> edge.from() == id || edge.to() == id)) semanticRevision++;
         if (rootId == id) rootId = nodes.stream().min(Comparator.comparingInt(Node::id))
             .map(Node::id).orElse(-1);
     }
@@ -104,6 +128,7 @@ public final class SpellGraphDraft {
     }
 
     public void clear() {
+        if (!nodes.isEmpty() || !edges.isEmpty() || rootId != -1) semanticRevision++;
         nodes.clear();
         edges.clear();
         rootId = -1;
@@ -121,3 +146,4 @@ public final class SpellGraphDraft {
     }
     public record Edge(int from, int to, SpellPort port) {}
 }
+
