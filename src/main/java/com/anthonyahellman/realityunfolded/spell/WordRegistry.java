@@ -37,9 +37,9 @@ public final class WordRegistry {
         register(SpellWordId.AVOID_WALLS, new TravelWord(), "Avoid Walls", "↱", "MOTION",
             "Bend a bolt around a nearby obstruction if there is a clear way back to its course.");
         register(SpellWordId.CONVERGE, new ConvergeWord(), "Converge", "◎", "MOTION",
-            "Gather at a point or shared center. After IMPACT, steer the volley to the first living hit. Use POSITION to fix a point.");
+            "Gathers forms at a shared point. After Impact, follows the first living hit. Position fixes the destination.");
         register(SpellWordId.VELOCITY, new VelocityWord(), "Velocity", "⇢", "MOTION",
-            "Read or copy a target's motion to a form. Details uses blocks/tick; command numbers use tenths.",
+            "Sets form speed in blocks/tick, or copies a target's motion.",
             new SpellWordPresentation.ParameterSpec(-1, 40, -1, 1, "× 0.1 b/t"));
         register(SpellWordId.RETRACE, new RetraceWord(), "Retrace", "↶", "MOTION",
             "Return along this form's own recorded path. New obstacles can interrupt the return.");
@@ -76,7 +76,7 @@ public final class WordRegistry {
         register(SpellWordId.MINE, new BreakWord(), "Mine", "⛏", "WORLD",
             "Harvests a permitted block. Survival requires a suitable main-hand tool.");
         register(SpellWordId.IGNITE, new IgniteWord(), "Ignite", "♨", "EFFECT",
-            "Ignites the impacted entity or surface.");
+            "Sets the selected entity or adjacent surface on fire.");
         register(SpellWordId.IMPACT, new ImpactWord(), "Impact", "⊙", "FLOW",
             "Defers following words until impact.");
         register(SpellWordId.EXPLOSION, new ExplosionWord(), "Explosion", "✦", "EFFECT",
@@ -105,7 +105,7 @@ public final class WordRegistry {
         register(SpellWordId.HOSTILE, new HostileWord(), "Hostile", "☠", "CONTEXT",
             "Restricts an entity query to hostile mobs.");
         register(SpellWordId.UNDEAD, new EntityPropertyWord(EntityQuery.Property.UNDEAD), "Undead", "†", "CONTEXT",
-            "Restricts an entity query to undead creatures. Combines with OTHER, HOSTILE, NEAREST and CHAIN.");
+            "Filters an entity query to undead creatures.");
         register(SpellWordId.AQUATIC, new EntityPropertyWord(EntityQuery.Property.AQUATIC), "Aquatic", "≈", "CONTEXT",
             "Restricts an entity query to creatures classified as aquatic, not merely standing in water.");
         register(SpellWordId.TOUCH, new TouchWord(), "Touch", "✋", "CONTEXT",
@@ -130,7 +130,7 @@ public final class WordRegistry {
         register(SpellWordId.ANTI_GRAVITY, new AntiGravityWord(), "Anti Gravity", "↑", "MOTION",
             "Applies continuous upward influence; it is not FLOAT.");
         register(SpellWordId.ORB, new OrbWord(), "Orb", "●", "MANIFESTATION",
-            "Creates a persistent non-impacting magical manifestation.");
+            "Creates a non-impacting sphere for 3 seconds. Timer or Sustain extends its life.");
         register(SpellWordId.SUSTAIN, new SustainWord(), "Sustain", "◇", "FLOW",
             "Maintains the current manifestation by continuously paying mana.");
         register(SpellWordId.CASTER, new CasterWord(), "Caster", "♙", "CONTEXT",

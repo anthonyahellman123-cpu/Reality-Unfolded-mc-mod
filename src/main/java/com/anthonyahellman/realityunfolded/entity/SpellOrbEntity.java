@@ -24,7 +24,7 @@ public final class SpellOrbEntity extends SpellManifestationEntity {
         return orb;
     }
 
-    @Override protected int maximumLifetimeTicks() { return 600; }
+    @Override protected int maximumLifetimeTicks() { return 60; }
     @Override protected void clientParticles() {
         double phase = tickCount * 0.31D + getId();
         double x = Math.cos(phase) * 0.19D;

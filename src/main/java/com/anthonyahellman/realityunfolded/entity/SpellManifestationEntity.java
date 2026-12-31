@@ -143,7 +143,7 @@ public abstract class SpellManifestationEntity extends ThrowableProjectile {
             ServerPlayer payer = context(SpellPhase.MANIFESTATION).caster();
             if (payer == null || !sustain.tick(() -> paySustain(payer))) {
                 SpellDebug.termination(context(SpellPhase.MANIFESTATION), "sustain payment failed");
-                if (payer != null) payer.displayClientMessage(Component.literal("[RU] Sustained manifestation exhausted"), true);
+
                 discard();
                 return;
             }

@@ -58,19 +58,15 @@ public final class VoidMesh {
     /** Split, hollow tear with four orbiting channels. Angled orbits extend in depth. */
     public static void orb(Vertex out, double ticks) {
         double beat = 1 + .045 * sin(ticks * .16);
-        for (int side = -1; side <= 1; side += 2) {
-            for (int j = 0; j < 10; j++) {
-                double a = j * PI / 10, b = (j + 1) * PI / 10;
-                double x0 = side * beat * .084 * sin(a), x1 = side * beat * .084 * sin(b);
-                double y0 = .194 * cos(a), y1 = .194 * cos(b);
-                out.put(x0, y0, 0, SILVER, 235);
-                out.put(x1, y1, 0, SILVER, 235);
-                out.put(x1 * 1.26, y1 * 1.09, 0, IRIS, 205);
-                out.put(x0 * 1.26, y0 * 1.09, 0, IRIS, 205);
-                out.put(x0 * 1.25, y0 * 1.09, 0, INDIGO, 195);
-                out.put(x1 * 1.25, y1 * 1.09, 0, INDIGO, 195);
-                out.put(x1 * 2.15, y1 * 1.38, 0, INDIGO, 5);
-                out.put(x0 * 2.15, y0 * 1.38, 0, INDIGO, 5);
+        // Closed latitude/longitude shell, including both poles and both depth hemispheres.
+        for (int lat = 0; lat < 6; lat++) {
+            double a = PI * lat / 6, b = PI * (lat + 1) / 6;
+            for (int lon = 0; lon < 12; lon++) {
+                double u = TAU * lon / 12, v = TAU * (lon + 1) / 12;
+                spherePoint(out, a, u, beat);
+                spherePoint(out, a, v, beat);
+                spherePoint(out, b, v, beat);
+                spherePoint(out, b, u, beat);
             }
         }
         for (int i = 0; i < 4; i++) {
@@ -83,6 +79,13 @@ public final class VoidMesh {
             arc(out, .326, .012, i * PI - ticks * .09, 2.37, 1.08 + .19 * sin(ticks * .07),
                 12, PALE, 154);
         }
+    }
+
+    private static void spherePoint(Vertex out, double latitude, double longitude, double beat) {
+        double radius = .19 * beat;
+        double z = sin(latitude) * sin(longitude);
+        out.put(radius * sin(latitude) * cos(longitude), radius * cos(latitude),
+            radius * z, z > .45 ? IRIS : INDIGO, 145);
     }
 
     /** Facing the viewer, independent of travel direction. The moving mark is activity, not a countdown. */

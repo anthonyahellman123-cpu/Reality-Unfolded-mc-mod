@@ -25,7 +25,9 @@ public final class VoidCasterGauntletItem extends Item {
         if (!(player instanceof ServerPlayer serverPlayer)) return InteractionResultHolder.pass(stack);
 
         GrimoireSpellService.Result result = GrimoireSpellService.castSelected(serverPlayer);
-        serverPlayer.displayClientMessage(Component.literal("[RU] " + result.message()), true);
+        if (!result.message().contains("Insufficient mana:")) {
+            serverPlayer.displayClientMessage(Component.literal("[RU] " + result.message()), true);
+        }
         if (result.success()) {
             serverPlayer.getCooldowns().addCooldown(this, CAST_COOLDOWN_TICKS);
             return InteractionResultHolder.consume(stack);

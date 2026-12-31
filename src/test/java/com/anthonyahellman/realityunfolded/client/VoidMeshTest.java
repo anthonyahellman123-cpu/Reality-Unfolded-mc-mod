@@ -24,7 +24,7 @@ class VoidMeshTest {
                 for (double t : List.of(0.0, 7.5, 29.25, 2000000.0)) {
                     var points = sample(orb, t, flags);
                     assertEquals(0, points.size() % 4);
-                    assertTrue(points.size() > 0 && points.size() <= 800);
+                    assertTrue(points.size() > 0 && points.size() <= 1100);
                     for (var v : points) {
                         assertTrue(v.x*v.x + v.y*v.y + v.z*v.z < .36);
                         assertTrue(v.alpha > 0 && v.alpha <= 255);
@@ -32,6 +32,16 @@ class VoidMeshTest {
                 }
             }
         }
+    }
+
+    @Test void orbShellCoversBothHemispheresAndPoles() {
+        var points = sample(true, 0, 0).subList(0, 288);
+        for (int axis = 0; axis < 3; axis++) {
+            final int i = axis;
+            assertTrue(points.stream().anyMatch(v -> (i == 0 ? v.x : i == 1 ? v.y : v.z) > .18));
+            assertTrue(points.stream().anyMatch(v -> (i == 0 ? v.x : i == 1 ? v.y : v.z) < -.18));
+        }
+        for (var v : points) assertEquals(.19 * .19, v.x*v.x + v.y*v.y + v.z*v.z, 1e-9);
     }
 
     @Test void animatedLinkGeometryNeverOvershootsEitherEnd() {
