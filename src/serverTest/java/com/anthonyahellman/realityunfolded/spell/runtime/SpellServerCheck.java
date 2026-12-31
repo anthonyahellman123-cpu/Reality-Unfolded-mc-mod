@@ -23,6 +23,9 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.CreativeModeTab;
+import com.anthonyahellman.realityunfolded.item.ModCreativeTabs;
+import com.anthonyahellman.realityunfolded.item.ModItems;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.event.level.BlockEvent;
@@ -68,6 +71,7 @@ public final class SpellServerCheck {
             var server = event.getServer();
             require(server.getPlayerCount() == 0, "isolated world required");
             level = server.overworld();
+            creativeTabChecks();
             var spawn = level.getSharedSpawnPos();
             var origin = new BlockPos((spawn.getX() & ~15) + 6, level.getMaxBuildHeight() - 12,
                 (spawn.getZ() & ~15) + 6);
@@ -96,6 +100,22 @@ public final class SpellServerCheck {
         } catch (Throwable error) {
             fail(error);
         }
+    }
+
+    private static void creativeTabChecks() {
+        var tab = ModCreativeTabs.REALITY_UNFOLDED.get();
+        ItemStack icon = tab.getIconItem();
+        require(icon.is(ModItems.GRIMOIRE.get()) && icon.hasTag()
+            && icon.getTag().getInt("CustomModelData") == ModCreativeTabs.VOID_SIGIL_MODEL_DATA,
+            "creative tab missing its Void sigil override");
+        tab.buildContents(new CreativeModeTab.ItemDisplayParameters(level.enabledFeatures(), true, level.registryAccess()));
+        var entries = tab.getDisplayItems();
+        require(entries.size() == 2 && entries.stream().anyMatch(stack -> stack.is(ModItems.GRIMOIRE.get()))
+            && entries.stream().anyMatch(stack -> stack.is(ModItems.VOID_CASTER_GAUNTLET.get())),
+            "creative tab missing items");
+        require(entries.stream().noneMatch(stack -> stack.hasTag() && stack.getTag().contains("CustomModelData")),
+            "creative tab exposed its icon stack as a gameplay item");
+        RealityUnfolded.LOGGER.info("[RU SERVER TEST] Dedicated creative tab, normal item entries and Void icon passed");
     }
 
     private static void spatialChecks() throws Exception {

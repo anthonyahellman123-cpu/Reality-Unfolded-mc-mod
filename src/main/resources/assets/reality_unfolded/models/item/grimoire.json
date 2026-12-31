@@ -2,5 +2,13 @@
   "parent": "minecraft:item/generated",
   "textures": {
     "layer0": "minecraft:item/book"
-  }
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "custom_model_data": 87401
+      },
+      "model": "reality_unfolded:item/void_sigil"
+    }
+  ]
 }

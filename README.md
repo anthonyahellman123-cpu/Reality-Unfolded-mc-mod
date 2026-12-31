@@ -1,6 +1,6 @@
 # Reality Unfolded
 
-**Living Words · private playtest 0.7.4** · Minecraft 1.20.1 · Forge 47.3.0 · Java 17
+**Living Words · private playtest 0.7.4a** · Minecraft 1.20.1 · Forge 47.3.0 · Java 17
 
 Build a spell from independent words, save it in a player-owned Grimoire slot and cast it with the Void Caster Gauntlet. The server runs the same instructions for the visual graph and the command interface.
 
@@ -8,7 +8,7 @@ Build a spell from independent words, save it in a player-owned Grimoire slot an
 
 ## First spell
 
-Use matching builds on the client and server. Protocol 14 carries the living effects and predicates; previous graph saves remain readable; client and server must match. Get both items from Tools & Utilities in creative mode or use these commands with permission.
+Use matching builds on the client and server. Protocol 14 carries the living effects and predicates; previous graph saves remain readable; client and server must match. Get both items from the **Reality Unfolded** creative tab (the violet Void singularity icon), or use these commands with permission. The icon is a model-only variant of the Grimoire; the listed items are normal stacks.
 
 ```text
 /give @s reality_unfolded:grimoire
