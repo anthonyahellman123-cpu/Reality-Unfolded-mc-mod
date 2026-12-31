@@ -25,7 +25,7 @@ public final class GrimoireScreen extends Screen {
     private static final int GOLD = 0xFFC6A163, GOLD_DIM = 0xFF745634;
     private static final int INK = 0xFF100C19, PANEL = 0xFF201629, TEXT = 0xFFF3E7D4;
     private static final int MUTED = 0xFFBEADC9, VIOLET = 0xFFB882FF;
-    private static final int NODE_WIDTH = 106, NODE_HEIGHT = 34;
+    private static final int NODE_WIDTH = GrimoireGraphTools.NODE_WIDTH, NODE_HEIGHT = GrimoireGraphTools.NODE_HEIGHT;
     private static final double MIN_ZOOM = 0.005D, MAX_ZOOM = 2.0D;
     private static final int PALETTE_ROW_HEIGHT = GrimoireLayout.ROW_HEIGHT;
     private GrimoireLayout layout;
@@ -147,8 +147,11 @@ public final class GrimoireScreen extends Screen {
         undoButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Undo (Ctrl+Z)")));
         redoButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Redo (Ctrl+Y or Ctrl+Shift+Z)")));
         button(tools[3], "-", ignored -> zoomAtCenter(0.85));
-        button(tools[4], "Fit", ignored -> fitGraph())
-            .setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Fit all glyphs. Scroll to zoom; middle drag to pan.")));
+        button(tools[4], "Fit", ignored -> {
+            if (hasShiftDown()) arrangeGlyphs();
+            else fitGraph();
+        }).setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
+            "Fit all glyphs. Shift-click to arrange; scroll to zoom; middle drag to pan.")));
         button(tools[5], "+", ignored -> zoomAtCenter(1.18));
         checkButton = button(tools[6], "Check", ignored -> check());
         checkButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
@@ -174,6 +177,8 @@ public final class GrimoireScreen extends Screen {
         int half = Math.max(1, (a.w() - 2) / 2);
         setRootButton = button(a.slice(0, 0, half, a.h()), "Start", ignored -> setRoot());
         deleteButton = button(a.slice(half + 2, 0, half, a.h()), "Remove", ignored -> deleteSelected());
+        deleteButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
+            "Remove glyph. Shift-click bridges an unambiguous path.")));
         var pr = layout.parameter();
         int adjust = Math.min(20, pr.w() / 4);
         parameterMinusButton = button(pr.slice(0, 0, adjust, pr.h()), "-", ignored -> adjustParameter(-1));
@@ -580,11 +585,58 @@ public final class GrimoireScreen extends Screen {
 
     private void deleteSelected() {
         if (selectedNode < 0) return;
-        graph.remove(selectedNode);
+        if (hasShiftDown()) {
+            if (!GrimoireGraphTools.removeAndBridge(graph, selectedNode)) {
+                status = "Cannot bridge this glyph. Normal Remove disconnects it.";
+                statusColor = 0xFFE4B06A;
+                return;
+            }
+            status = "Glyph removed; adjacent paths reconnected.";
+        } else {
+            graph.remove(selectedNode);
+            status = "Glyph removed.";
+        }
+        statusColor = MUTED;
         selectedNode = -1;
         pendingWireNode = -1;
         captureEdit(false);
         updateInspectorControls();
+    }
+
+    private void duplicateSelected() {
+        finishCurrentEdit();
+        if (selectedNode < 0) return;
+        var duplicate = GrimoireGraphTools.duplicate(graph, selectedNode);
+        if (duplicate == null) {
+            status = "Could not duplicate this glyph: graph limit reached.";
+            statusColor = 0xFFE4B06A;
+            return;
+        }
+        selectedNode = duplicate.id();
+        pendingWireNode = -1;
+        status = "Copied glyph. Select an output to connect it.";
+        statusColor = MUTED;
+        captureEdit(false);
+        updateInspectorControls();
+        centerOnIfHidden(duplicate);
+    }
+
+    private void arrangeGlyphs() {
+        finishCurrentEdit();
+        GrimoireGraphTools.arrange(graph);
+        captureEdit(false);
+        fitGraph();
+        status = "Glyphs arranged; connections unchanged.";
+        statusColor = MUTED;
+    }
+
+    private void centerOnIfHidden(SpellGraphDraft.Node node) {
+        if (node != null && (zoom < 0.35 || !insideCanvas(worldToScreenX(node.x()), worldToScreenY(node.y()))
+            || !insideCanvas(worldToScreenX(node.x() + NODE_WIDTH), worldToScreenY(node.y() + NODE_HEIGHT)))) {
+            if (zoom < 0.35) zoom = 0.8;
+            panX = layout.canvas().w()/2.0 - (node.x() + NODE_WIDTH/2.0)*zoom;
+            panY = layout.canvas().h()/2.0 - (node.y() + NODE_HEIGHT/2.0)*zoom;
+        }
     }
 
     private void cancelParameterEntry() {
@@ -813,13 +865,7 @@ public final class GrimoireScreen extends Screen {
                 int wy = (int)screenToWorldY(layout.canvas().y() + layout.canvas().h()/2.0) - NODE_HEIGHT/2;
                 if (source != null) { wx = source.x() + NODE_WIDTH + 38; wy = source.y(); }
                 addGlyph(paletteDrag, wx, wy, true);
-                var added = graph.node(selectedNode);
-                if (added != null && (zoom < 0.35 || !insideCanvas(worldToScreenX(added.x()), worldToScreenY(added.y()))
-                    || !insideCanvas(worldToScreenX(added.x() + NODE_WIDTH), worldToScreenY(added.y() + NODE_HEIGHT)))) {
-                    if (zoom < 0.35) zoom = 0.8;
-                    panX = layout.canvas().w()/2.0 - (added.x() + NODE_WIDTH/2.0)*zoom;
-                    panY = layout.canvas().h()/2.0 - (added.y() + NODE_HEIGHT/2.0)*zoom;
-                }
+                centerOnIfHidden(graph.node(selectedNode));
             }
             paletteDrag = null;
             return true;
@@ -838,21 +884,35 @@ public final class GrimoireScreen extends Screen {
         SpellPort port = pendingWireNode >= 0 ? pendingWirePort : null;
         if (append && source != null && port == null) {
             var outputs = WordRegistry.presentation(source.word()).outputs();
-            if (outputs.size() == 1 && graph.edges().stream().noneMatch(e -> e.from() == sourceId && e.port() == outputs.get(0))) port = outputs.get(0);
+            if (outputs.size() == 1) {
+                var next = outputs.get(0);
+                if (hasShiftDown() || graph.edges().stream().noneMatch(e -> e.from() == sourceId && e.port() == next)) port = next;
+            }
+        }
+        if (append && hasShiftDown()) {
+            if (source == null || port == null) {
+                status = "Choose the connected output where the glyph should go.";
+                statusColor = 0xFFE4B06A;
+                return;
+            }
+            var result = GrimoireGraphTools.insert(graph, sourceId, port, word.id(), x, y);
+            if (!result.success()) {
+                status = result.error();
+                statusColor = 0xFFE4B06A;
+                return;
+            }
+            selectedNode = result.node().id();
+            pendingWireNode = -1;
+            detailScroll = 0;
+            status = "Glyph inserted; existing destination kept.";
+            statusColor = MUTED;
+            captureEdit(false);
+            updateInspectorControls();
+            return;
         }
         if (append) {
-            // Keep quick-added glyphs from covering an existing node; manual placement stays free.
-            for (int attempts = 0; attempts < SpellGraphDraft.MAX_NODES; attempts++) {
-                boolean occupied = false;
-                for (var n : graph.nodes()) {
-                    if (Math.abs(n.x()-x) < NODE_WIDTH + 8 && Math.abs(n.y()-y) < NODE_HEIGHT + 8) {
-                        occupied = true; break;
-                    }
-                }
-                if (!occupied) break;
-                y = y + NODE_HEIGHT + 18;
-                if (y > SpellGraphDraft.MAX_COORDINATE) { y = -SpellGraphDraft.MAX_COORDINATE; x -= NODE_WIDTH + 38; }
-            }
+            var free = GrimoireGraphTools.openPosition(graph, x, y);
+            x = free.x(); y = free.y();
         }
         var added = graph.add(word.id(), x, y);
         if (added == null) {
@@ -913,6 +973,10 @@ public final class GrimoireScreen extends Screen {
                 return true;
             }
             if (keyCode == GLFW.GLFW_KEY_S) { save(false); return true; }
+            if (!nameBox.isFocused() && (parameterBox == null || !parameterBox.isFocused())) {
+                if (keyCode == GLFW.GLFW_KEY_D) { duplicateSelected(); return true; }
+                if (keyCode == GLFW.GLFW_KEY_L) { arrangeGlyphs(); return true; }
+            }
         }
         if (keyCode == GLFW.GLFW_KEY_ESCAPE && categoryPicker) {
             categoryPicker = false; refreshCategoryButtons(); return true;
@@ -965,7 +1029,9 @@ public final class GrimoireScreen extends Screen {
         // A single short help line when hovering; description is available in Details after placement.
         var hover = paletteWordAt(mouseX, mouseY);
         if (hover != null && paletteDrag == null) {
-            graphics.renderTooltip(font, Component.literal(trim(hover.displayName() + " - click or drag", width-24)), mouseX, mouseY);
+            graphics.renderTooltip(font, font.split(Component.literal(
+                hover.displayName() + " - click to add, Shift-click to insert, drag to place"),
+                Math.max(1, Math.min(220,width-24))), mouseX, mouseY);
         } else if (layout.status().contains(mouseX, mouseY)) {
             String fullStatus = (editor().conflict() ? "A newer server spell exists. " : "")
                 + (editor().dirty() ? "Unsaved draft. " : "") + status
@@ -976,6 +1042,8 @@ public final class GrimoireScreen extends Screen {
             if (port != null) {
                 String path = port.port() == SpellPort.TRUE ? "True path" : port.port() == SpellPort.FALSE ? "False path" : "Next glyph";
                 graphics.renderTooltip(font, Component.literal(trim(path + " - click to link; right-click to unlink", width-24)), mouseX, mouseY);
+            } else if (selectedNode >= 0 && nodeAt(mouseX, mouseY) == selectedNode) {
+                graphics.renderTooltip(font, Component.literal("Ctrl+D: duplicate | Shift+Delete: bridge"), mouseX, mouseY);
             }
         }
         if (paletteDrag != null && paletteMoved) {
