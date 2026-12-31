@@ -1,15 +1,12 @@
 package com.anthonyahellman.realityunfolded.spell.word;
 
 import com.anthonyahellman.realityunfolded.spell.*;
-import com.anthonyahellman.realityunfolded.spell.runtime.TargetResolver;
 
+/** Existing hostile filter uses exactly the same conjunctive property machinery as other criteria. */
 public final class HostileWord implements SpellWord {
+    private static final EntityPropertyWord FILTER = new EntityPropertyWord(EntityQuery.Property.HOSTILE);
+
     @Override public WordOutcome execute(SpellProgram program, SpellNode node, SpellExecutionContext context) {
-        if (context.selectionQuery() == null) return WordOutcome.terminate(context.withCondition(false));
-        EntityQuery query = context.selectionQuery().hostile();
-        Boolean found = context.sensing() ? TargetResolver.any(context, query) : null;
-        SpellExecutionContext refined = context.withEntityTarget(null).withQuery(query, found);
-        if (found != null) SpellDebug.condition(refined, "HOSTILE", found);
-        return WordOutcome.continueWith(refined);
+        return FILTER.execute(program, node, context);
     }
 }

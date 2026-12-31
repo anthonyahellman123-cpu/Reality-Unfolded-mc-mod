@@ -16,6 +16,9 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Cod;
+import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -77,6 +80,13 @@ public final class SpellServerCheck {
             player.teleportTo(start.x, start.y - 2, start.z - 4);
             player.setNoGravity(true);
             level.setBlockAndUpdate(wall, Blocks.DIAMOND_ORE.defaultBlockState());
+            var beforeCheck = GrimoireData.get(player).snapshot();
+            double manaBeforeCheck = ManaData.get(player).current();
+            var dryGraph = SpellGraphCodec.encode(SpellGraphCodec.fromProgram(SpellParser.parse("BOLT IMPACT IGNITE")));
+            var checked = GrimoireSpellService.checkGraph(GrimoireData.get(player), 0, dryGraph);
+            require(checked.success() && beforeCheck.equals(GrimoireData.get(player).snapshot())
+                && ManaData.get(player).current() == manaBeforeCheck, "draft check changed saved spells or mana");
+            RealityUnfolded.LOGGER.info("[RU SERVER TEST] Unsaved graph check left server mana and slots untouched");
             spatialChecks();
             miningChecks(origin.north(2));
             flightChecks();
@@ -118,6 +128,7 @@ public final class SpellServerCheck {
         target.setPos(start.add(1, 0, 3));
         target.setNoAi(true);
         require(level.addFreshEntity(target), "test target spawn");
+        propertyChecks(base, target);
         var copy = orb(SpellParser.parse("FLIGHT"), -2);
         var source = copy.context(SpellPhase.MANIFESTATION).withEntityTarget(target);
         target.setDeltaMovement(new Vec3(0, .2, -.3));
@@ -151,6 +162,48 @@ public final class SpellServerCheck {
         second.discard();
         require(!apply("DETECT", query).condition(), "dead target");
         RealityUnfolded.LOGGER.info("[RU SERVER TEST] Spatial predicates and target snapshots passed");
+    }
+
+    private static void propertyChecks(SpellExecutionContext base, Zombie zombie) throws Exception {
+        Cod fish = EntityType.COD.create(level);
+        Cod secondFish = EntityType.COD.create(level);
+        Cow nearer = EntityType.COW.create(level);
+        require(fish != null && secondFish != null && nearer != null, "test property mobs");
+        try {
+            fish.setNoAi(true);
+            fish.setNoGravity(true);
+            fish.setPos(start.add(0, 0, 1.5));
+            secondFish.setNoAi(true);
+            secondFish.setNoGravity(true);
+            secondFish.setPos(start.add(0, 0, 4.5));
+            nearer.setNoAi(true);
+            nearer.setNoGravity(true);
+            nearer.setPos(start.add(0, 0, .5));
+            require(level.addFreshEntity(fish) && level.addFreshEntity(secondFish)
+                && level.addFreshEntity(nearer), "property test entities spawned");
+
+            var all = apply("ENTITY", base);
+            var undead = apply("UNDEAD", all);
+            var aquatic = apply("AQUATIC", all);
+            require(apply("NEAREST", undead).entityTarget() == zombie, "UNDEAD selected another mob");
+            require(apply("NEAREST", aquatic).entityTarget() == fish, "AQUATIC selected another mob");
+            require(apply("NEAREST", apply("OTHER", apply("HOSTILE", undead))).entityTarget() == zombie,
+                "stacked properties lost the undead filter");
+            require(!apply("DETECT", apply("HOSTILE", aquatic)).condition(), "property filters were not conjunctive");
+            require(!apply("DETECT", apply("UNDEAD", apply("PLAYER", base))).condition(), "property widened PLAYER");
+            require(apply("AQUATIC", apply("ENTITY", apply("SENSE", base))).condition(), "SENSE did not resolve a filtered query");
+            require(TargetResolver.nextHop(aquatic, aquatic.selectionQuery(), fish.getBoundingBox().getCenter(),
+                java.util.Set.of(fish.getUUID())) == secondFish, "chain hop lost aquatic filter");
+            var missing = SpellParser.parse("UNDEAD");
+            require(WordRegistry.get(SpellWordId.UNDEAD).execute(missing, missing.node(0), base).disposition()
+                == WordDisposition.TERMINATE, "property invented an implicit entity query");
+        } finally {
+            fish.discard();
+            secondFish.discard();
+            nearer.discard();
+        }
+        require(!apply("DETECT", apply("AQUATIC", apply("ENTITY", base))).condition(), "discarded aquatic target matched");
+        RealityUnfolded.LOGGER.info("[RU SERVER TEST] Undead/aquatic property matching, intersection, sensing and hop selection passed");
     }
 
     private static SpellExecutionContext apply(String word, SpellExecutionContext context) throws Exception {
@@ -456,3 +509,4 @@ public final class SpellServerCheck {
         level = null;
     }
 }
+

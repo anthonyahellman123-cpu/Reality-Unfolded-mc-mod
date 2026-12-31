@@ -5,6 +5,7 @@ import com.anthonyahellman.realityunfolded.spell.SpellExecutionContext;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MobType;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
@@ -70,7 +71,9 @@ public final class TargetResolver {
         if (!context.permits(entity) || !entity.isAlive() || entity.isSpectator()) return false;
         if (!query.includeCaster() && entity.getUUID().equals(context.casterId())) return false;
         if (query.kind() == EntityQuery.Kind.PLAYER && !(entity instanceof Player)) return false;
-        return !query.hostileOnly() || entity instanceof Enemy;
+        if (query.requires(EntityQuery.Property.HOSTILE) && !(entity instanceof Enemy)) return false;
+        if (query.requires(EntityQuery.Property.UNDEAD) && entity.getMobType() != MobType.UNDEAD) return false;
+        return !query.requires(EntityQuery.Property.AQUATIC) || entity.getMobType() == MobType.WATER;
     }
 
     public static double blockReach(ServerPlayer player) {
@@ -81,3 +84,4 @@ public final class TargetResolver {
         return Math.max(1.0D, player.getAttributeValue(ForgeMod.ENTITY_REACH.get()));
     }
 }
+

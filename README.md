@@ -8,7 +8,7 @@ Build a spell from independent words, save it in a player-owned Grimoire slot an
 
 ## First spell
 
-Use matching builds on the client and server. Protocol 12 adds revision-checked Grimoire saves and read-only graph checks; client and server must match. Get both items from Tools & Utilities in creative mode or use these commands with permission.
+Use matching builds on the client and server. Protocol 13 carries the expanded entity vocabulary, revision-checked Grimoire saves and read-only graph checks; client and server must match. Get both items from Tools & Utilities in creative mode or use these commands with permission.
 
 ```text
 /give @s reality_unfolded:grimoire
@@ -34,12 +34,12 @@ The server validates each save. The book accesses your knowledge, so swapping ph
 
 The draft journal is stored under the Minecraft instance's `reality_unfolded/drafts` directory. A disk or world-identity failure leaves existing data untouched and displays a warning; only the server-saved slot is authoritative. The new canvas is a private playtest UI, not a final art pass.
 
-## All 50 registered words
+## All 52 registered words
 
 | Category | Words |
 | --- | --- |
 | Manifestation | `BOLT`, `ORB` |
-| Context | `CASTER`, `SELF`, `OTHER`, `ENTITY`, `PLAYER`, `HOSTILE`, `NEAREST`, `POSITION`, `TOUCH` |
+| Context | `CASTER`, `SELF`, `OTHER`, `ENTITY`, `PLAYER`, `HOSTILE`, `NEAREST`, `UNDEAD`, `AQUATIC`, `POSITION`, `TOUCH` |
 | Logic | `SENSE`, `DETECT`, `IF`, `NOT`, `AIR`, `LAND`, `ORE`, `ROCK` |
 | Flow | `IMPACT`, `SPLIT`, `CHAIN`, `LINK`, `DELAY`, `RELEASE`, `TIMER`, `SUSTAIN` |
 | Motion | `HOME`, `REDIRECT`, `VELOCITY`, `ACCELERATE`, `DECELERATE`, `FLIGHT`, `BOUNCE`, `AVOID_WALLS`, `RETRACE`, `CONVERGE`, `GRAVITY`, `ANTI_GRAVITY`, `FLOAT`, `RISE`, `SINK`, `BLAST`, `VACUUM` |
@@ -48,6 +48,10 @@ The draft journal is stored under the Minecraft instance's `reality_unfolded/dra
 | Modifier | `AMPLIFY`, `DAMPEN` |
 
 `CASTER` selects the player. `SELF` selects the current manifestation. A new `ENTITY` or `PLAYER` query can find the caster. Add `OTHER` to exclude them. For homing toward the nearest other living entity, try `OTHER BOLT HOME`. New bare `HOME` needs a target or query to steer.
+
+`UNDEAD` and `AQUATIC` are provisional property words from Master 1.3: add them to an existing entity query. All properties must match, and OTHER still excludes the caster. The prototype uses Minecraft's undead/water mob classifications; AQUATIC is species-based, not a check for currently being wet. A creature typed as undead rather than water (such as a drowned) does not match AQUATIC. This is a bounded query implementation, not a final taxonomy for every modded mob.
+
+Examples: `OTHER ENTITY UNDEAD NEAREST BOLT HOME IMPACT IGNITE`, `SENSE ENTITY AQUATIC IF ORB TIMER(20)` or `ENTITY HOSTILE UNDEAD CHAIN(3) ORB TIMER(20)`. These are normal word compositions, not named spells.
 
 ## Developer commands
 

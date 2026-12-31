@@ -25,7 +25,7 @@ public final class WordRegistry {
         register(SpellWordId.CONVERGE, new ConvergeWord(), "Converge", "◎", "MOTION",
             "Gather at a point or shared center. After IMPACT, steer the volley to the first living hit. Use POSITION to fix a point.");
         register(SpellWordId.VELOCITY, new VelocityWord(), "Velocity", "⇢", "MOTION",
-            "Read velocity or copy a target's motion to a form. A number sets speed in tenths per tick.",
+            "Read or copy a target's motion to a form. Details uses blocks/tick; command numbers use tenths.",
             new SpellWordPresentation.ParameterSpec(-1, 40, -1, 1, "× 0.1 b/t"));
         register(SpellWordId.RETRACE, new RetraceWord(), "Retrace", "↶", "MOTION",
             "Return along this form's own recorded path. New obstacles can interrupt the return.");
@@ -90,6 +90,10 @@ public final class WordRegistry {
             "Resolves the nearest candidate matching current filters.");
         register(SpellWordId.HOSTILE, new HostileWord(), "Hostile", "☠", "CONTEXT",
             "Restricts an entity query to hostile mobs.");
+        register(SpellWordId.UNDEAD, new EntityPropertyWord(EntityQuery.Property.UNDEAD), "Undead", "†", "CONTEXT",
+            "Restricts an entity query to undead creatures. Combines with OTHER, HOSTILE, NEAREST and CHAIN.");
+        register(SpellWordId.AQUATIC, new EntityPropertyWord(EntityQuery.Property.AQUATIC), "Aquatic", "≈", "CONTEXT",
+            "Restricts an entity query to creatures classified as aquatic, not merely standing in water.");
         register(SpellWordId.TOUCH, new TouchWord(), "Touch", "✋", "CONTEXT",
             "Resolves only what the caster can physically reach.");
         register(SpellWordId.SENSE, new SenseWord(), "Sense", "◉", "LOGIC",
@@ -205,3 +209,4 @@ public final class WordRegistry {
         };
     }
 }
+

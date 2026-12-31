@@ -52,7 +52,9 @@ public enum SpellWordId {
     RETRACE(false),
     CONVERGE(false),
     AVOID_WALLS(false),
-    ROCK(false);
+    ROCK(false),
+    UNDEAD(false),
+    AQUATIC(false);
 
     private final boolean acceptsPower;
 
@@ -84,3 +86,4 @@ public enum SpellWordId {
         return valueOf(value.toUpperCase(Locale.ROOT));
     }
 }
+
