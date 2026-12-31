@@ -18,6 +18,20 @@ public final class WordRegistry {
         new EnumMap<>(SpellWordId.class);
 
     static {
+        register(SpellWordId.HARM, new LivingEffectWord(), "Harm", "✦", "EFFECT",
+            "Deals direct magical damage to one resolved living target. Use Touch, Nearest, Chain or Impact.");
+        register(SpellWordId.HEAL, new LivingEffectWord(), "Heal", "+", "EFFECT",
+            "Restores health to one resolved living target. Use Caster to heal yourself.");
+        register(SpellWordId.FREEZE, new LivingEffectWord(), "Freeze", "❄", "EFFECT",
+            "Chills and slows a resolved living target. Does not freeze terrain.");
+        register(SpellWordId.INVISIBLE, new LivingEffectWord(), "Invisible", "◌", "EFFECT",
+            "Temporarily grants invisibility to one resolved living target.");
+        register(SpellWordId.LIGHTNING, new LightningWord(), "Lightning", "ϟ", "EFFECT",
+            "Strikes one resolved living target or a small area at a point. Does not start fires.");
+        register(SpellWordId.ALIVE, new LivingConditionWord(), "Alive", "♥", "LOGIC",
+            "Tests whether the current resolved living subject is still alive. Use with If.");
+        register(SpellWordId.SNEAKING, new LivingConditionWord(), "Sneaking", "↓", "LOGIC",
+            "Tests whether the current resolved living subject is sneaking. Use with If.");
         register(SpellWordId.ROCK, new SpaceWord(), "Rock", "⬟", "LOGIC",
             "Tests for a block in the rock tag. Ore has a separate test.");
         register(SpellWordId.AVOID_WALLS, new TravelWord(), "Avoid Walls", "↱", "MOTION",
@@ -172,7 +186,7 @@ public final class WordRegistry {
                                                        SpellWordPresentation.ParameterSpec parameter,
                                                        List<SpellPort> outputs) {
         return new SpellWordPresentation(id, displayName, glyph, category, subcategory(category),
-            description, outputs, forces(category), id == SpellWordId.DAMPEN ? 0 : manaCost(category), parameter);
+            description, outputs, forces(id, category), manaCost(id, category), parameter);
     }
 
     private static String subcategory(String category) {
@@ -189,7 +203,8 @@ public final class WordRegistry {
         };
     }
 
-    private static Set<SpellForce> forces(String category) {
+    private static Set<SpellForce> forces(SpellWordId id, String category) {
+        if (id == SpellWordId.HEAL || id == SpellWordId.INVISIBLE) return EnumSet.of(SpellForce.UTILITY);
         return switch (category) {
             case "EFFECT", "MANIFESTATION", "MOTION" -> EnumSet.of(SpellForce.COMBAT);
             case "WORLD" -> EnumSet.of(SpellForce.MINING, SpellForce.UTILITY);
@@ -199,7 +214,9 @@ public final class WordRegistry {
         };
     }
 
-    private static int manaCost(String category) {
+    private static int manaCost(SpellWordId id, String category) {
+        if (id == SpellWordId.DAMPEN) return 0;
+        if (id == SpellWordId.LIGHTNING) return 12;
         return switch (category) {
             case "MANIFESTATION" -> 8;
             case "EFFECT", "WORLD" -> 6;
@@ -209,4 +226,3 @@ public final class WordRegistry {
         };
     }
 }
-

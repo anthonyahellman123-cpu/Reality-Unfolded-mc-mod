@@ -54,7 +54,14 @@ public enum SpellWordId {
     AVOID_WALLS(false),
     ROCK(false),
     UNDEAD(false),
-    AQUATIC(false);
+    AQUATIC(false),
+    HARM(true),
+    HEAL(true),
+    FREEZE(true),
+    INVISIBLE(true),
+    LIGHTNING(true),
+    ALIVE(false),
+    SNEAKING(false);
 
     private final boolean acceptsPower;
 
@@ -86,4 +93,3 @@ public enum SpellWordId {
         return valueOf(value.toUpperCase(Locale.ROOT));
     }
 }
-

@@ -14,7 +14,7 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class ModNetwork {
-    private static final String PROTOCOL = "13";
+    private static final String PROTOCOL = "14";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
         new ResourceLocation(RealityUnfolded.MOD_ID, "main"),
         () -> PROTOCOL,
@@ -121,4 +121,3 @@ public final class ModNetwork {
             || player.getOffhandItem().is(ModItems.GRIMOIRE.get());
     }
 }
-

@@ -1,6 +1,6 @@
 # Reality Unfolded
 
-**Impact Convergence · private playtest 0.7.3** · Minecraft 1.20.1 · Forge 47.3.0 · Java 17
+**Living Words · private playtest 0.7.4** · Minecraft 1.20.1 · Forge 47.3.0 · Java 17
 
 Build a spell from independent words, save it in a player-owned Grimoire slot and cast it with the Void Caster Gauntlet. The server runs the same instructions for the visual graph and the command interface.
 
@@ -8,7 +8,7 @@ Build a spell from independent words, save it in a player-owned Grimoire slot an
 
 ## First spell
 
-Use matching builds on the client and server. Protocol 13 carries the expanded entity vocabulary, revision-checked Grimoire saves and read-only graph checks; client and server must match. Get both items from Tools & Utilities in creative mode or use these commands with permission.
+Use matching builds on the client and server. Protocol 14 carries the living effects and predicates; previous graph saves remain readable; client and server must match. Get both items from Tools & Utilities in creative mode or use these commands with permission.
 
 ```text
 /give @s reality_unfolded:grimoire
@@ -35,16 +35,16 @@ The server validates each save. The book accesses your knowledge, so swapping ph
 
 The draft journal is stored under the Minecraft instance's `reality_unfolded/drafts` directory. A disk or world-identity failure leaves existing data untouched and displays a warning; only the server-saved slot is authoritative. The new canvas is a private playtest UI, not a final art pass.
 
-## All 52 registered words
+## All 59 registered words
 
 | Category | Words |
 | --- | --- |
 | Manifestation | `BOLT`, `ORB` |
 | Context | `CASTER`, `SELF`, `OTHER`, `ENTITY`, `PLAYER`, `HOSTILE`, `NEAREST`, `UNDEAD`, `AQUATIC`, `POSITION`, `TOUCH` |
-| Logic | `SENSE`, `DETECT`, `IF`, `NOT`, `AIR`, `LAND`, `ORE`, `ROCK` |
+| Logic | `SENSE`, `DETECT`, `IF`, `NOT`, `AIR`, `LAND`, `ORE`, `ROCK`, `ALIVE`, `SNEAKING` |
 | Flow | `IMPACT`, `SPLIT`, `CHAIN`, `LINK`, `DELAY`, `RELEASE`, `TIMER`, `SUSTAIN` |
 | Motion | `HOME`, `REDIRECT`, `VELOCITY`, `ACCELERATE`, `DECELERATE`, `FLIGHT`, `BOUNCE`, `AVOID_WALLS`, `RETRACE`, `CONVERGE`, `GRAVITY`, `ANTI_GRAVITY`, `FLOAT`, `RISE`, `SINK`, `BLAST`, `VACUUM` |
-| Effect | `IGNITE`, `EXPLOSION` |
+| Effect | `IGNITE`, `EXPLOSION`, `HARM`, `HEAL`, `FREEZE`, `INVISIBLE`, `LIGHTNING` |
 | World | `BREAK`, `MINE` |
 | Modifier | `AMPLIFY`, `DAMPEN` |
 
@@ -53,6 +53,33 @@ The draft journal is stored under the Minecraft instance's `reality_unfolded/dra
 `UNDEAD` and `AQUATIC` are provisional property words from Master 1.3: add them to an existing entity query. All properties must match, and OTHER still excludes the caster. The prototype uses Minecraft's undead/water mob classifications; AQUATIC is species-based, not a check for currently being wet. A creature typed as undead rather than water (such as a drowned) does not match AQUATIC. This is a bounded query implementation, not a final taxonomy for every modded mob.
 
 Examples: `OTHER ENTITY UNDEAD NEAREST BOLT HOME IMPACT IGNITE`, `SENSE ENTITY AQUATIC IF ORB TIMER(20)` or `ENTITY HOSTILE UNDEAD CHAIN(3) ORB TIMER(20)`. These are normal word compositions, not named spells.
+
+## Living words (0.7.4)
+
+The same words work in the visual Grimoire, text commands and saved graphs. The living effects require a resolved living recipient, not just an unresolved query. Select using CASTER, TOUCH, ENTITY/PLAYER → NEAREST, CHAIN or a living IMPACT. LIGHTNING also works at a spatial point. A failed/excluded target never silently becomes a different recipient. Normal Minecraft/Forge damage, healing and effect rules still apply.
+
+| Word | Base playtest behavior | Base mana |
+| --- | --- | ---: |
+| HARM | 6 HP magical damage to one target | 6 |
+| HEAL | Restore 4 HP to one target | 6 |
+| FREEZE | Slowness III for 3 seconds; respects freeze immunity; no block freezing | 6 |
+| INVISIBLE | Vanilla invisibility for 8 seconds | 6 |
+| LIGHTNING | 8 HP magical strike at one target, or at a point within 2.5 blocks (max 16 living recipients) | 12 |
+| ALIVE | True for a currently valid living recipient | 1 |
+| SNEAKING | True if the currently valid recipient is holding sneak | 1 |
+
+Values are provisional, not the final Ability Power or shared physics model. Postfix AMPLIFY/DAMPEN scale HP or duration; status durations max at 60 seconds and one HP effect at 2048 HP for this prototype. Normal damage immunity, health caps and status stacking apply. Lightning has an RU arc and spark visual without actual vanilla lightning entities, fires, block changes or mob transformations. It is a one-shot event, not LIGHTNING REAGENT. FREEZE, HEAL, HARM, INVISIBLE, ALIVE and SNEAKING are still draft vocabulary from Master 1.3.
+
+Try these chains (their words are available in the palette):
+
+- `CASTER HEAL`
+- `OTHER ENTITY CHAIN(3) HEAL`
+- `OTHER ENTITY HOSTILE NEAREST BOLT HOME IMPACT HARM AMPLIFY`
+- `BOLT IMPACT FREEZE`
+- `OTHER BOLT IMPACT POSITION LIGHTNING`
+- `CASTER SNEAKING IF INVISIBLE`
+
+The last chain uses a single true edge; in the graph, wire the false edge to a different effect if desired. ALIVE/SNEAKING test a resolved subject and preserve the reference; neither implicitly selects a caster or searches for another subject.
 
 ## Developer commands
 
@@ -89,4 +116,3 @@ Permission level 2 is required. Spaces and arrows separate words. These examples
 Use Java 17 and `./gradlew test build`. The [build workflow](.github/workflows/build.yml) also runs an opt-in dedicated-server fixture in a separate disposable world and checks that the fixture stays out of the packaged mod. See the [0.7.3 checkpoint](docs/impact-convergence.md) for its coverage and remaining playtests.
 
 The current implementation includes mana, physical forms, programmable branches, saved graphs and client visuals. Final open-book art, general functions and macros, progression, Domains and restart-safe continuation storage remain future work. Earlier [Void Motion notes](docs/void-motion-playtest.md) document the previous build.
-

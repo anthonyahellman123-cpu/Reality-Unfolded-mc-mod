@@ -19,6 +19,7 @@ import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Cod;
 import net.minecraft.world.entity.animal.Cow;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -87,6 +88,7 @@ public final class SpellServerCheck {
             require(checked.success() && beforeCheck.equals(GrimoireData.get(player).snapshot())
                 && ManaData.get(player).current() == manaBeforeCheck, "draft check changed saved spells or mana");
             RealityUnfolded.LOGGER.info("[RU SERVER TEST] Unsaved graph check left server mana and slots untouched");
+            livingWordChecks();
             spatialChecks();
             miningChecks(origin.north(2));
             flightChecks();
@@ -162,6 +164,96 @@ public final class SpellServerCheck {
         second.discard();
         require(!apply("DETECT", query).condition(), "dead target");
         RealityUnfolded.LOGGER.info("[RU SERVER TEST] Spatial predicates and target snapshots passed");
+    }
+
+    private static void livingWordChecks() throws Exception {
+        UUID id = UUID.randomUUID();
+        var base = new SpellExecutionContext(level, player.getUUID(), id, id, null, SpellPhase.CAST,
+            player.getBoundingBox().getCenter(), null, null, null, null, null, null, false, false, 1,
+            SpellExecutionContext.Focus.ORIGIN, false);
+        var caster = apply("CASTER", base);
+        Cow first = EntityType.COW.create(level);
+        Cow second = EntityType.COW.create(level);
+        require(first != null && second != null, "living effect test entities");
+        float previousHealth = player.getHealth();
+        try {
+            for (Cow cow : java.util.List.of(first, second)) {
+                cow.setNoAi(true);
+                cow.setNoGravity(true);
+                cow.setHealth(2);
+            }
+            first.setPos(player.position().add(1, 0, 0));
+            second.setPos(player.position().add(2, 0, 0));
+            require(level.addFreshEntity(first) && level.addFreshEntity(second), "living effect fixture spawn");
+            player.setHealth(12);
+            var heal = SpellGraphCodec.fromProgram(SpellParser.parse("CASTER HEAL"));
+            var healCast = SpellCastService.cast(player,
+                com.anthonyahellman.realityunfolded.spell.programmer.SpellGraphCompiler.compile(heal));
+            require(healCast.manaCost() == 7 && player.getHealth() == 16, "compiled self heal or mana debit");
+            var chained = SpellCastService.cast(player, "OTHER ENTITY CHAIN(2) HEAL");
+            require(chained.manaCost() == 17 && first.getHealth() == 6 && second.getHealth() == 6
+                && player.getHealth() == 16, "paid chain heal did not reach two distinct non-caster targets");
+
+            var firstContext = base.withEntityTarget(first);
+            var secondContext = base.withEntityTarget(second);
+            require(apply("ALIVE", firstContext).condition(), "living predicate");
+            player.setShiftKeyDown(true);
+            require(apply("SNEAKING", caster).condition(), "sneaking predicate");
+            player.setShiftKeyDown(false);
+            require(!apply("SNEAKING", caster).condition(), "sneaking predicate stayed true");
+            require(!apply("ALIVE", base).condition(), "missing subject invented a predicate match");
+
+            first.setHealth(first.getMaxHealth());
+            var dampened = SpellParser.parse("HARM DAMPEN");
+            WordRegistry.get(SpellWordId.HARM).execute(dampened, dampened.node(0), firstContext);
+            require(first.getHealth() == first.getMaxHealth() - 1.5F, "dampened direct harm");
+            require(second.getHealth() == 6, "harm affected a second recipient");
+            apply("FREEZE", firstContext);
+            var frozen = first.getEffect(MobEffects.MOVEMENT_SLOWDOWN);
+            require(frozen != null && frozen.getDuration() == 60 && frozen.getAmplifier() == 2, "freeze effect");
+            apply("INVISIBLE", firstContext);
+            require(first.hasEffect(MobEffects.INVISIBILITY)
+                && first.getEffect(MobEffects.INVISIBILITY).getDuration() == 160, "invisibility effect");
+
+            second.setHealth(second.getMaxHealth());
+            float firstHealth = first.getHealth();
+            apply("LIGHTNING", secondContext);
+            require(second.getHealth() == second.getMaxHealth() - 8 && first.getHealth() == firstHealth,
+                "targeted lightning struck a bystander or missed");
+            require(!first.isOnFire() && !second.isOnFire(), "lightning applied unintended fire");
+
+            first.setHealth(first.getMaxHealth());
+            second.setHealth(second.getMaxHealth());
+            first.invulnerableTime = 0;
+            second.invulnerableTime = 0;
+            var point = apply("OTHER", base.atPosition(player.getBoundingBox().getCenter()));
+            apply("LIGHTNING", point);
+            require(first.getHealth() == first.getMaxHealth() - 8 && second.getHealth() == second.getMaxHealth() - 8
+                && player.getHealth() == 16, "point lightning ignored sphere or OTHER");
+
+            // Missing or excluded recipients may not be silently replaced with another subject.
+            for (var invalid : java.util.List.of(base, caster.excludingCaster(), apply("ENTITY", base),
+                    firstContext.withQuery(EntityQuery.entities().withProperty(EntityQuery.Property.HOSTILE), true))) {
+                var harm = SpellParser.parse("HARM");
+                require(WordRegistry.get(SpellWordId.HARM).execute(harm, harm.node(0), invalid).disposition()
+                    == WordDisposition.TERMINATE, "harm accepted an unresolved/excluded recipient");
+            }
+            var lightning = SpellParser.parse("LIGHTNING");
+            require(WordRegistry.get(SpellWordId.LIGHTNING).execute(lightning, lightning.node(0),
+                apply("ENTITY", base)).disposition() == WordDisposition.TERMINATE, "unresolved query became area strike");
+            first.discard();
+            require(!apply("ALIVE", firstContext).condition(), "discarded reference tested alive");
+            require(WordRegistry.get(SpellWordId.LIGHTNING).execute(lightning, lightning.node(0), firstContext).disposition()
+                == WordDisposition.TERMINATE, "stale target became an area strike");
+            RealityUnfolded.LOGGER.info("[RU SERVER TEST] Living effects, predicates, graph mana, chain heal and isolated lightning passed");
+        } finally {
+            first.discard();
+            second.discard();
+            player.setHealth(previousHealth);
+            player.setShiftKeyDown(false);
+            // This fixture runs before the remaining mana-sensitive tests.
+            ManaData.get(player).regenerate(10000);
+        }
     }
 
     private static void propertyChecks(SpellExecutionContext base, Zombie zombie) throws Exception {
@@ -509,4 +601,3 @@ public final class SpellServerCheck {
         level = null;
     }
 }
-
