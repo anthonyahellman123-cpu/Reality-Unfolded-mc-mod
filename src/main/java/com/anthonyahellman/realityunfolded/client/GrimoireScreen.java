@@ -85,6 +85,8 @@ public final class GrimoireScreen extends Screen {
     private boolean panning;
     private int pendingWireNode = -1;
     private SpellPort pendingWirePort;
+    private boolean wirePressed, wireDragged;
+    private double wirePressX, wirePressY;
 
     public GrimoireScreen(GrimoireStatePacket state) {
         super(Component.translatable("screen.reality_unfolded.grimoire"));
@@ -427,6 +429,8 @@ public final class GrimoireScreen extends Screen {
         parameterNode = -1;
         pendingWireNode = -1;
         pendingWirePort = null;
+        wirePressed = false;
+        wireDragged = false;
         draggingNode = -1;
         detailScroll = 0;
         updateInspectorControls();
@@ -513,7 +517,7 @@ public final class GrimoireScreen extends Screen {
     }
 
     private void check() {
-        commitParameterEntry();
+        if (!commitParameterEntry()) return;
         finishCurrentEdit();
         if (pending != null) return;
         Draft submitted = currentDraft();
@@ -525,7 +529,7 @@ public final class GrimoireScreen extends Screen {
     }
 
     private void save(boolean select) {
-        commitParameterEntry();
+        if (!commitParameterEntry()) return;
         finishCurrentEdit();
         if (pending != null) return;
         // A recovered draft may predate a save from another client or session.
@@ -577,7 +581,7 @@ public final class GrimoireScreen extends Screen {
     }
 
     private void adjustParameter(int direction) {
-        commitParameterEntry();
+        if (!commitParameterEntry()) return;
         graph.adjustParameter(selectedNode, direction, hasShiftDown());
         captureEdit(false);
         updateInspectorControls();
@@ -647,9 +651,10 @@ public final class GrimoireScreen extends Screen {
         }
     }
 
-    private void commitParameterEntry() {
-        if (parameterBox == null || !parameterBox.isFocused() || !initialized) return;
+    private boolean commitParameterEntry() {
+        if (parameterBox == null || !parameterBox.isFocused() || !initialized) return true;
         var node = graph.node(parameterNode);
+        boolean accepted = true;
         String input = parameterBox.getValue();
         setFocused(null);
         if (node != null) {
@@ -660,10 +665,12 @@ public final class GrimoireScreen extends Screen {
             } catch (IllegalArgumentException exception) {
                 status = exception.getMessage();
                 statusColor = 0xFFFF7474;
+                accepted = false;
             }
         }
         parameterNode = -1;
         updateInspectorControls();
+        return accepted;
     }
 
     private void updateInspectorControls() {
@@ -758,7 +765,7 @@ public final class GrimoireScreen extends Screen {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (parameterBox != null && parameterBox.isFocused()
-            && !parameterBox.isMouseOver(mouseX, mouseY)) commitParameterEntry();
+            && !parameterBox.isMouseOver(mouseX, mouseY) && !commitParameterEntry()) return true;
         if (nameBox != null && !nameBox.isMouseOver(mouseX, mouseY)) editor().endGroup();
         if (draggingNode >= 0) finishCurrentEdit();
         if (super.mouseClicked(mouseX, mouseY, button)) return true;
@@ -790,18 +797,17 @@ public final class GrimoireScreen extends Screen {
                 if (port != null) {
                     pendingWireNode = port.nodeId();
                     pendingWirePort = port.port();
+                    wirePressed = true;
+                    wireDragged = false;
+                    wirePressX = mouseX; wirePressY = mouseY;
                     return true;
                 }
                 int input = inputNodeAt(mouseX, mouseY);
-                if (pendingWireNode >= 0 && input >= 0) {
-                    boolean connected = graph.connect(pendingWireNode, pendingWirePort, input);
-                    status = connected ? "Glyphs connected." : "Cannot connect these glyphs.";
-                    statusColor = connected ? MUTED : 0xFFFF7474;
-                    pendingWireNode = -1;
-                    captureEdit(false);
+                int node = nodeAt(mouseX, mouseY);
+                if (pendingWireNode >= 0 && (input >= 0 || node >= 0)) {
+                    finishWire(input >= 0 ? input : node);
                     return true;
                 }
-                int node = nodeAt(mouseX, mouseY);
                 selectedNode = node;
                 detailScroll = 0;
                 updateInspectorControls();
@@ -835,6 +841,10 @@ public final class GrimoireScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (wirePressed && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            wireDragged |= distanceSquared(mouseX, mouseY, wirePressX, wirePressY) > 16;
+            return true;
+        }
         if (paletteDrag != null && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             paletteMoved |= distanceSquared(mouseX, mouseY, palettePressX, palettePressY) > 16;
             return true;
@@ -854,6 +864,24 @@ public final class GrimoireScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (wirePressed && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            wirePressed = false;
+            boolean dragged = wireDragged || distanceSquared(mouseX, mouseY, wirePressX, wirePressY) > 16;
+            wireDragged = false;
+            if (dragged) {
+                int target = insideCanvas(mouseX, mouseY) ? inputNodeAt(mouseX, mouseY) : -1;
+                if (target < 0 && insideCanvas(mouseX, mouseY)) target = nodeAt(mouseX, mouseY);
+                if (target >= 0) finishWire(target);
+                else {
+                    pendingWireNode = -1;
+                    pendingWirePort = null;
+                    status = "Connection cancelled.";
+                    statusColor = MUTED;
+                }
+            }
+            // A short click leaves the output selected for click-to-connect or Shift-click insert.
+            return true;
+        }
         if (paletteDrag != null && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             if (insideCanvas(mouseX, mouseY)) {
                 addGlyph(paletteDrag, (int)Math.round(screenToWorldX(mouseX) - NODE_WIDTH / 2.0),
@@ -876,6 +904,16 @@ public final class GrimoireScreen extends Screen {
         }
         panning = false;
         return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    private void finishWire(int target) {
+        boolean connected = pendingWireNode >= 0 && pendingWirePort != null
+            && graph.connect(pendingWireNode, pendingWirePort, target);
+        pendingWireNode = -1;
+        pendingWirePort = null;
+        status = connected ? "Glyphs connected." : "Cannot connect these glyphs.";
+        statusColor = connected ? MUTED : 0xFFFF7474;
+        captureEdit(false);
     }
 
     private void addGlyph(SpellWordPresentation word, int x, int y, boolean append) {
@@ -963,7 +1001,7 @@ public final class GrimoireScreen extends Screen {
             if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
                 commitParameterEntry(); return true;
             }
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE || hasControlDown() && keyCode == GLFW.GLFW_KEY_Z) {
                 cancelParameterEntry(); return true;
             }
         }
@@ -989,6 +1027,9 @@ public final class GrimoireScreen extends Screen {
         }
         if (keyCode == GLFW.GLFW_KEY_ESCAPE && pendingWireNode >= 0) {
             pendingWireNode = -1;
+            pendingWirePort = null;
+            wirePressed = false;
+            wireDragged = false;
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
@@ -1041,7 +1082,7 @@ public final class GrimoireScreen extends Screen {
             var port = outputPortAt(mouseX, mouseY);
             if (port != null) {
                 String path = port.port() == SpellPort.TRUE ? "True path" : port.port() == SpellPort.FALSE ? "False path" : "Next glyph";
-                graphics.renderTooltip(font, Component.literal(trim(path + " - click to link; right-click to unlink", width-24)), mouseX, mouseY);
+                graphics.renderTooltip(font, Component.literal(trim(path + " - click or drag to link; right-click to unlink", width-24)), mouseX, mouseY);
             } else if (selectedNode >= 0 && nodeAt(mouseX, mouseY) == selectedNode) {
                 graphics.renderTooltip(font, Component.literal("Ctrl+D: duplicate | Shift+Delete: bridge"), mouseX, mouseY);
             }
