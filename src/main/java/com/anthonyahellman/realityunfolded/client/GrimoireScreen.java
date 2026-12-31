@@ -16,25 +16,30 @@ import java.util.*;
 
 /** Stable freeform graph editor foundation. Word behavior remains registry/runtime-owned. */
 public final class GrimoireScreen extends Screen {
-    private boolean paletteOpen = true;
-    private boolean inspectorOpen = false;
-    private boolean initialized;
-    private int paletteWidth() { return paletteOpen ? Math.min(178, Math.max(88, width / 4)) : 0; }
-    private int inspectorWidth() { return inspectorOpen ? Math.min(212, Math.max(100, width / 3)) : 0; }
-    
-    private static final int HEADER_HEIGHT = 22;
-    private static final int FOOTER_HEIGHT = 62;
-    private static final int NODE_WIDTH = 106;
-    private static final int NODE_HEIGHT = 34;
-    private static final int PORT_RADIUS = 5;
-    private static final int PALETTE_ROW_HEIGHT = 20;
-    private static final int CATEGORY_ROW_HEIGHT = 15;
-    private static final double MIN_ZOOM = 0.45D;
-    private static final double MAX_ZOOM = 2.0D;
+    private static final int GOLD = 0xFFC6A163, GOLD_DIM = 0xFF745634;
+    private static final int INK = 0xFF100C19, PANEL = 0xFF201629, TEXT = 0xFFF3E7D4;
+    private static final int MUTED = 0xFFBEADC9, VIOLET = 0xFFB882FF;
+    private static final int NODE_WIDTH = 106, NODE_HEIGHT = 34;
+    private static final double MIN_ZOOM = 0.005D, MAX_ZOOM = 2.0D;
+    private static final int PALETTE_ROW_HEIGHT = GrimoireLayout.ROW_HEIGHT;
+    private GrimoireLayout layout;
+    private boolean paletteOpen = true, inspectorOpen, initialized, rebuildRequested;
+    private GrimoireLayout.Panel lastPanel = GrimoireLayout.Panel.WORDS;
+    private int detailScroll;
+    private double palettePressX, palettePressY;
+    private boolean paletteMoved;
+    private final Map<Integer, Draft> drafts = new HashMap<>();
+    private final Map<Integer, Draft> pendingSaves = new HashMap<>();
+    private Button categoryButton, wordsToggle, detailsToggle;
+    private SpellGraphAnalysis.Summary summary;
+    private String summaryKey = "";
+    private record Draft(String name, String graph) {}
+    private int paletteWidth() { return layout.words().w(); }
+    private int headerTop() { return layout.canvas().y(); }
+    private int portRadius() { return Math.max(1, Math.min(5, scaled(5))); }
 
     private final List<GrimoireData.SpellSlot> slots = new ArrayList<>();
     private final List<Button> slotButtons = new ArrayList<>();
-    private final List<Button> categoryButtons = new ArrayList<>();
     private final List<SpellWordPresentation> presentations = WordRegistry.presentations();
     private SpellGraphDraft graph = new SpellGraphDraft();
     private EditBox searchBox;
@@ -48,7 +53,7 @@ public final class GrimoireScreen extends Screen {
     private int selectedNode = -1;
     private int paletteScroll;
     private String selectedCategory = "ALL";
-    private String status = "Drag a glyph into the canvas. Reality resolves instructions at cast time.";
+    private String status = "Click or drag a glyph to begin.";
     private int statusColor = 0xFFC8B9DB;
     private double panX = 36.0D;
     private double panY = 28.0D;
@@ -73,73 +78,157 @@ public final class GrimoireScreen extends Screen {
     protected void init() {
         String draftName = nameBox == null ? null : nameBox.getValue();
         String query = searchBox == null ? "" : searchBox.getValue();
-        if (!initialized) inspectorOpen = width >= 700;
+        if (!initialized) inspectorOpen = GrimoireLayout.isWide(width);
+        if (!GrimoireLayout.isWide(width) && paletteOpen && inspectorOpen) {
+            paletteOpen = lastPanel != GrimoireLayout.Panel.DETAILS;
+            inspectorOpen = !paletteOpen;
+        }
+        var previous = layout == null ? null : layout.canvas();
+        layout = GrimoireLayout.calculate(width, height, paletteOpen, inspectorOpen, lastPanel);
+        if (previous != null) {
+            panX += (layout.canvas().w() - previous.w()) / 2.0;
+            panY += (layout.canvas().h() - previous.h()) / 2.0;
+        }
         clearWidgets();
+        setFocused(null);
         slotButtons.clear();
-        categoryButtons.clear();
-        searchBox = new EditBox(font, 6, 24, Math.max(1, paletteWidth() - 12), 18, Component.literal("Search words"));
-        searchBox.visible = paletteOpen;
+        paletteDrag = null;
+        draggingNode = -1;
+        panning = false;
+        var search = layout.search();
+        searchBox = new EditBox(font, search.x(), search.y(), Math.max(1, search.w()),
+            Math.max(1, search.h()), Component.literal("Find a word"));
+        searchBox.setHint(Component.literal("Find a word..."));
+        searchBox.setTextColor(TEXT);
         searchBox.setValue(query);
-        searchBox.setHint(Component.literal("Search words..."));
-        searchBox.setResponder(ignored -> paletteScroll = 0);
+        searchBox.visible = search.visible() && paletteOpen;
+        searchBox.setResponder(ignored -> { paletteScroll = 0; });
         addRenderableWidget(searchBox);
-
-        Button category = Button.builder(Component.literal(displayCategory(selectedCategory)), ignored -> {
+        var cat = layout.categories();
+        categoryButton = button(cat, "All words", ignored -> {
             List<String> values = categories();
-            selectedCategory = values.get((values.indexOf(selectedCategory) + 1) % values.size());
+            int i = values.indexOf(selectedCategory);
+            selectedCategory = values.get(Math.floorMod(i + (hasShiftDown() ? -1 : 1), values.size()));
             paletteScroll = 0;
             refreshCategoryButtons();
-        }).bounds(6, categoryListTop(), Math.max(1, paletteWidth() - 12), 16).build();
-        category.visible = paletteOpen;
-        categoryButtons.add(addRenderableWidget(category));
-        addRenderableWidget(Button.builder(Component.literal("Words"), ignored -> {
-            paletteOpen = !paletteOpen;
-            if (paletteOpen && width < 700) inspectorOpen = false;
-            init();
-        }).bounds(4, 2, 48, 18).build());
-        addRenderableWidget(Button.builder(Component.literal("Details"), ignored -> {
-            inspectorOpen = !inspectorOpen;
-            if (inspectorOpen && width < 700) paletteOpen = false;
-            init();
-        }).bounds(width - 56, 2, 52, 18).build());
+        });
+        categoryButton.visible = paletteOpen && cat.visible();
+        categoryButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
+            Component.literal("Change category (Shift: previous)")));
 
-        int footerTop = footerTop();
-        nameBox = new EditBox(font, 8, footerTop + 18,
-            Math.max(40, width - 150), 18, Component.literal("Spell name"));
+        var tools = layout.headerButtons();
+        wordsToggle = button(tools[0], paletteOpen ? "Words -" : "Words +", ignored -> toggle(GrimoireLayout.Panel.WORDS));
+        button(tools[1], "-", ignored -> zoomAtCenter(0.85));
+        button(tools[2], "Fit", ignored -> fitGraph())
+            .setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Fit all glyphs. Scroll to zoom; middle drag to pan.")));
+        button(tools[3], "+", ignored -> zoomAtCenter(1.18));
+        detailsToggle = button(tools[4], inspectorOpen ? "Details -" : "Details +", ignored -> toggle(GrimoireLayout.Panel.DETAILS));
+
+        var n = layout.name();
+        nameBox = new EditBox(font, n.x(), n.y(), Math.max(1, n.w()), Math.max(1, n.h()), Component.literal("Spell name"));
+        nameBox.setHint(Component.literal("Spell name"));
+        nameBox.setTextColor(TEXT);
         nameBox.setMaxLength(GrimoireData.MAX_NAME_LENGTH);
         addRenderableWidget(nameBox);
-
-        int slotWidth = Math.max(12, (width - 13) / GrimoireData.SLOT_COUNT - 2);
+        button(layout.save(), "Save", ignored -> save(false));
+        button(layout.activate(), "Save + use", ignored -> save(true));
         for (int i = 0; i < GrimoireData.SLOT_COUNT; i++) {
             int slot = i;
-            Button button = Button.builder(Component.empty(), ignored -> loadSlot(slot))
-                .bounds(6 + i * (slotWidth + 2), height - 20, slotWidth, 16).build();
-            slotButtons.add(addRenderableWidget(button));
+            slotButtons.add(button(layout.slot(i, GrimoireData.SLOT_COUNT), "", ignored -> loadSlot(slot)));
         }
 
-        int actionsX = width - 134;
-        addRenderableWidget(Button.builder(Component.literal("Save"), ignored -> save(false))
-            .bounds(actionsX, footerTop + 16, 44, 18).build());
-        addRenderableWidget(Button.builder(Component.literal("Save + Active"), ignored -> save(true))
-            .bounds(actionsX + 46, footerTop + 16, 84, 18).build());
+        var a = layout.inspectorActions();
+        int half = Math.max(1, (a.w() - 2) / 2);
+        setRootButton = button(a.slice(0, 0, half, a.h()), "Start", ignored -> setRoot());
+        deleteButton = button(a.slice(half + 2, 0, half, a.h()), "Remove", ignored -> deleteSelected());
+        var pr = layout.parameter();
+        int adjust = Math.min(20, pr.w() / 4);
+        parameterMinusButton = button(pr.slice(0, 0, adjust, pr.h()), "-", ignored -> adjustParameter(-1));
+        parameterPlusButton = button(pr.slice(pr.w() - adjust, 0, adjust, pr.h()), "+", ignored -> adjustParameter(1));
 
-        int inspectorX = inspectorLeft() + 8;
-        int inspectorActionsY = footerTop - 40;
-        int half = Math.max(1, (inspectorWidth() - 18) / 2);
-        setRootButton = addRenderableWidget(Button.builder(Component.literal("Set as Root"), ignored -> setRoot())
-            .bounds(inspectorX, inspectorActionsY, half, 18).build());
-        deleteButton = addRenderableWidget(Button.builder(Component.literal("Delete Node"), ignored -> deleteSelected())
-            .bounds(inspectorX + half + 2, inspectorActionsY, half, 18).build());
-        parameterMinusButton = addRenderableWidget(Button.builder(Component.literal("Parameter −"), ignored -> adjustParameter(-1))
-            .bounds(inspectorX, inspectorActionsY + 20, half, 18).build());
-        parameterPlusButton = addRenderableWidget(Button.builder(Component.literal("Parameter +"), ignored -> adjustParameter(1))
-            .bounds(inspectorX + half + 2, inspectorActionsY + 20, half, 18).build());
-
-        if (!initialized) { loadEditingSlot(); initialized = true; }
-        else if (draftName != null) nameBox.setValue(draftName);
+        if (!initialized) {
+            loadEditingSlot();
+            initialized = true;
+            fitGraph();
+        } else if (draftName != null) nameBox.setValue(draftName);
+        paletteScroll = Math.max(0, Math.min(paletteScroll, filteredWords().size() - paletteVisibleRows()));
+        wordsToggle.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Find and place spell glyphs")));
+        detailsToggle.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Inspect the selected glyph and adjust its parameters")));
         refreshSlotButtons();
         refreshCategoryButtons();
         updateInspectorControls();
+    }
+
+    private Button button(GrimoireLayout.Rect r, String label, Button.OnPress action) {
+        Button result = new GrimoireButton(r, label, action);
+        result.visible = r.visible();
+        return addRenderableWidget(result);
+    }
+
+    /** Vanilla button interaction/narration with grimoire-themed rendering. */
+    private final class GrimoireButton extends Button {
+        private GrimoireButton(GrimoireLayout.Rect r, String label, OnPress action) {
+            super(r.x(), r.y(), Math.max(1, r.w()), Math.max(1, r.h()),
+                Component.literal(label), action, DEFAULT_NARRATION);
+        }
+
+        @Override
+        public void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            int x = getX(), y = getY(), w = getWidth(), h = getHeight();
+            boolean highlighted = active && isHoveredOrFocused();
+            var r = new GrimoireLayout.Rect(x, y, w, h);
+            frame(g, r, !active ? 0xFF1C1623 : highlighted ? 0xFF503268 : 0xFF30213E);
+            if (highlighted && w > 4 && h > 4) g.hLine(x+2, x+w-3, y+1, GOLD);
+            g.drawCenteredString(font, trim(getMessage().getString(), w-4), x+w/2,
+                y+Math.max(0,(h-8)/2), active ? TEXT : MUTED);
+        }
+    }
+
+    private void toggle(GrimoireLayout.Panel panel) {
+        lastPanel = panel;
+        if (panel == GrimoireLayout.Panel.WORDS) {
+            paletteOpen = !paletteOpen;
+            if (paletteOpen && !GrimoireLayout.isWide(width)) inspectorOpen = false;
+        } else {
+            inspectorOpen = !inspectorOpen;
+            if (inspectorOpen && !GrimoireLayout.isWide(width)) paletteOpen = false;
+        }
+        // Do not mutate Screen.children while vanilla dispatches a button click.
+        rebuildRequested = true;
+    }
+
+    @Override public void tick() {
+        super.tick();
+        if (rebuildRequested) {
+            rebuildRequested = false;
+            init();
+        }
+    }
+
+    private void zoomAtCenter(double factor) {
+        var r = layout.canvas();
+        zoomAt(r.x() + r.w() / 2.0, r.y() + r.h() / 2.0, factor);
+    }
+
+    private void zoomAt(double x, double y, double factor) {
+        double wx = screenToWorldX(x), wy = screenToWorldY(y);
+        zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom * factor));
+        panX = x - paletteWidth() - wx * zoom;
+        panY = y - headerTop() - wy * zoom;
+    }
+
+    private void fitGraph() {
+        var r = layout.canvas();
+        if (graph.nodes().isEmpty()) { zoom = 1; panX = 18; panY = 22; return; }
+        int x1 = Integer.MAX_VALUE, y1 = Integer.MAX_VALUE, x2 = Integer.MIN_VALUE, y2 = Integer.MIN_VALUE;
+        for (var node : graph.nodes()) {
+            x1 = Math.min(x1, node.x()); y1 = Math.min(y1, node.y());
+            x2 = Math.max(x2, node.x() + NODE_WIDTH); y2 = Math.max(y2, node.y() + NODE_HEIGHT);
+        }
+        zoom = Math.max(MIN_ZOOM, Math.min(1.4, Math.min((r.w() - 24.0) / (x2 - x1),
+            (r.h() - 24.0) / (y2 - y1))));
+        panX = (r.w() - (x2 - x1) * zoom) / 2 - x1 * zoom;
+        panY = (r.h() - (y2 - y1) * zoom) / 2 - y1 * zoom;
     }
 
     private List<String> categories() {
@@ -156,7 +245,8 @@ public final class GrimoireScreen extends Screen {
     }
 
     private void refreshCategoryButtons() {
-        if (!categoryButtons.isEmpty()) categoryButtons.get(0).setMessage(Component.literal(trim(displayCategory(selectedCategory), Math.max(1, paletteWidth() - 20))));
+        if (categoryButton != null) categoryButton.setMessage(Component.literal(
+            trim(displayCategory(selectedCategory) + " >", Math.max(1, layout.categories().w() - 8))));
     }
 
     private List<SpellWordPresentation> filteredWords() {
@@ -165,20 +255,29 @@ public final class GrimoireScreen extends Screen {
             .filter(word -> selectedCategory.equals("ALL") || word.category().equals(selectedCategory))
             .filter(word -> query.isEmpty() || (word.displayName() + " " + word.category() + " "
                 + word.subcategory() + " " + word.description()).toLowerCase(Locale.ROOT).contains(query))
-            .sorted(Comparator.comparing(SpellWordPresentation::category)
-                .thenComparing(SpellWordPresentation::subcategory)
+            .sorted(Comparator.comparingInt((SpellWordPresentation word) ->
+                word.displayName().equalsIgnoreCase(query) ? 0 :
+                    word.displayName().toLowerCase(Locale.ROOT).startsWith(query) ? 1 : 2)
+                .thenComparing(SpellWordPresentation::category)
                 .thenComparing(SpellWordPresentation::displayName)).toList();
     }
 
-    private int categoryListTop() { return 46; }
-    private int paletteListTop() { return 66; }
-    private int footerTop() { return height - FOOTER_HEIGHT; }
-    private int inspectorLeft() { return width - inspectorWidth(); }
-    private int paletteVisibleRows() { return Math.max(0, (footerTop() - paletteListTop() - 4) / PALETTE_ROW_HEIGHT); }
+    private int paletteVisibleRows() { return layout.visibleRows(); }
+
+    private Draft currentDraft() {
+        return new Draft(nameBox.getValue(), SpellGraphCodec.encode(graph));
+    }
 
     private void loadSlot(int slot) {
+        if (slot == editingSlot) return;
+        Draft local = currentDraft();
+        var saved = slots.get(editingSlot);
+        if (!local.name().equals(saved.name()) || !local.graph().equals(saved.graph())) drafts.put(editingSlot, local);
+        else drafts.remove(editingSlot);
         editingSlot = slot;
         loadEditingSlot();
+        fitGraph();
+        refreshSlotButtons();
         status = slot == selectedSlot ? "Editing the active spell." : "Editing saved slot " + (slot + 1) + ".";
         statusColor = 0xFFC8B9DB;
     }
@@ -186,9 +285,10 @@ public final class GrimoireScreen extends Screen {
     private void loadEditingSlot() {
         if (slots.isEmpty() || nameBox == null) return;
         GrimoireData.SpellSlot slot = slots.get(editingSlot);
-        nameBox.setValue(slot.name());
+        Draft draft = drafts.get(editingSlot);
+        nameBox.setValue(draft == null ? slot.name() : draft.name());
         try {
-            graph = !slot.graph().isBlank() ? SpellGraphCodec.decode(slot.graph())
+            graph = draft != null ? SpellGraphCodec.decode(draft.graph()) : !slot.graph().isBlank() ? SpellGraphCodec.decode(slot.graph())
                 : slot.source().isBlank() ? new SpellGraphDraft()
                 : SpellGraphCodec.fromProgram(SpellParser.parse(slot.source(), slot.legacyTargeting()));
         } catch (SpellValidationException exception) {
@@ -198,6 +298,7 @@ public final class GrimoireScreen extends Screen {
         }
         selectedNode = -1;
         pendingWireNode = -1;
+        detailScroll = 0;
         panX = 36;
         panY = 28;
         zoom = 1.0D;
@@ -206,10 +307,13 @@ public final class GrimoireScreen extends Screen {
 
     private void save(boolean select) {
         try {
-            ModNetwork.saveGraph(editingSlot, nameBox.getValue(), SpellGraphCodec.encode(graph), select);
+            Draft submitted = currentDraft();
+            pendingSaves.put(editingSlot, submitted);
+            ModNetwork.saveGraph(editingSlot, submitted.name(), submitted.graph(), select);
             status = "Saving graph instructions on the server...";
             statusColor = 0xFFC8B9DB;
         } catch (IllegalStateException exception) {
+            pendingSaves.remove(editingSlot);
             status = "Graph safety limit reached: " + exception.getMessage();
             statusColor = 0xFFFF7474;
         }
@@ -236,40 +340,45 @@ public final class GrimoireScreen extends Screen {
     private void updateInspectorControls() {
         if (setRootButton == null) return;
         SpellGraphDraft.Node node = graph.node(selectedNode);
-        boolean selected = node != null;
+        boolean selected = node != null && inspectorOpen && layout.details().visible();
         boolean parameterized = selected && WordRegistry.presentation(node.word()).hasPlayerParameter();
-        setRootButton.visible = inspectorOpen && selected;
+        setRootButton.visible = selected;
         setRootButton.active = selected && graph.rootId() != selectedNode;
-        setRootButton.setMessage(Component.literal(graph.rootId() == selectedNode ? "Root Node" : "Set as Root"));
-        deleteButton.visible = inspectorOpen && selected;
-        parameterMinusButton.visible = inspectorOpen && parameterized;
-        parameterPlusButton.visible = inspectorOpen && parameterized;
+        setRootButton.setMessage(Component.literal(selected && graph.rootId() == selectedNode ? "Start" : "Set start"));
+        deleteButton.visible = selected;
+        parameterMinusButton.visible = parameterized;
+        parameterPlusButton.visible = parameterized;
         if (parameterized) {
-            var word = WordRegistry.presentation(node.word());
-            var spec = word.parameter();
+            var spec = WordRegistry.presentation(node.word()).parameter();
             int value = node.integerArgument();
             parameterMinusButton.active = value > spec.minimum();
             parameterPlusButton.active = value < spec.maximum();
-            String previous = word.parameterLabel(Math.max(spec.minimum(), value - spec.step()));
-            String next = word.parameterLabel(Math.min(spec.maximum(), value + spec.step()));
-            parameterMinusButton.setMessage(Component.literal("− " + trim(previous, 72)));
-            parameterPlusButton.setMessage(Component.literal("+ " + trim(next, 76)));
-            var hint = spec.step() > 1 ? net.minecraft.client.gui.components.Tooltip.create(
-                Component.literal("Hold Shift to adjust by one tick")) : null;
-            parameterMinusButton.setTooltip(hint);
-            parameterPlusButton.setTooltip(hint);
+            var hint = net.minecraft.client.gui.components.Tooltip.create(Component.literal(
+                WordRegistry.presentation(node.word()).parameterLabel(value) + (spec.step() > 1 ? " (Shift: fine adjustment)" : "")));
+            parameterMinusButton.setTooltip(hint); parameterPlusButton.setTooltip(hint);
         }
     }
 
     public void acceptServerState(GrimoireStatePacket state) {
+        // Server snapshots update saved slots; they must never erase an in-flight local edit.
         applySnapshot(state);
         status = state.message();
         statusColor = state.valid() ? 0xFF86D9B0 : 0xFFFF7474;
-        loadEditingSlot();
+        for (var entry : pendingSaves.entrySet()) {
+            int index = entry.getKey();
+            Draft local = index == editingSlot && nameBox != null ? currentDraft() : drafts.get(index);
+            var saved = slots.get(index);
+            if (state.valid() && saved.graph().equals(entry.getValue().graph())
+                && Objects.equals(local, entry.getValue())) {
+                drafts.remove(index);
+            }
+        }
+        pendingSaves.entrySet().removeIf(entry -> slots.get(entry.getKey()).graph().equals(entry.getValue().graph()));
         refreshSlotButtons();
     }
 
     public void acceptServerFeedback(String message, boolean valid, int ignoredManifestations) {
+        if (!valid) pendingSaves.clear();
         status = message;
         statusColor = valid ? 0xFF86D9B0 : 0xFFFF7474;
     }
@@ -286,9 +395,12 @@ public final class GrimoireScreen extends Screen {
 
     private void refreshSlotButtons() {
         for (int i = 0; i < slotButtons.size(); i++) {
-            String name = slots.get(i).name();
-            if (name.length() > 10) name = name.substring(0, 9) + "…";
-            slotButtons.get(i).setMessage(Component.literal((i == selectedSlot ? "◆ " : "") + (i + 1) + (width >= 700 ? " " + name : "")));
+            Button b = slotButtons.get(i);
+            String prefix = (i == editingSlot ? "> " : "") + (i + 1) + (i == selectedSlot ? "*" : "");
+            String label = b.getWidth() >= 75 ? prefix + " " + slots.get(i).name() : prefix;
+            b.setMessage(Component.literal(trim(label, b.getWidth() - 4)));
+            b.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
+                slots.get(i).name() + (i == selectedSlot ? " (active)" : "") + (i == editingSlot ? " (editing)" : ""))));
         }
     }
 
@@ -299,9 +411,12 @@ public final class GrimoireScreen extends Screen {
             SpellWordPresentation paletteWord = paletteWordAt(mouseX, mouseY);
             if (paletteWord != null) {
                 paletteDrag = paletteWord;
+                palettePressX = mouseX; palettePressY = mouseY; paletteMoved = false;
+                setFocused(null);
                 return true;
             }
             if (insideCanvas(mouseX, mouseY)) {
+                setFocused(null);
                 PortHit port = outputPortAt(mouseX, mouseY);
                 if (port != null) {
                     pendingWireNode = port.nodeId();
@@ -310,12 +425,15 @@ public final class GrimoireScreen extends Screen {
                 }
                 int input = inputNodeAt(mouseX, mouseY);
                 if (pendingWireNode >= 0 && input >= 0) {
-                    graph.connect(pendingWireNode, pendingWirePort, input);
+                    boolean connected = graph.connect(pendingWireNode, pendingWirePort, input);
+                    status = connected ? "Glyphs connected." : "Cannot connect these glyphs.";
+                    statusColor = connected ? MUTED : 0xFFFF7474;
                     pendingWireNode = -1;
                     return true;
                 }
                 int node = nodeAt(mouseX, mouseY);
                 selectedNode = node;
+                detailScroll = 0;
                 updateInspectorControls();
                 if (node >= 0) {
                     SpellGraphDraft.Node value = graph.node(node);
@@ -328,6 +446,16 @@ public final class GrimoireScreen extends Screen {
         }
         if ((button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE || button == GLFW.GLFW_MOUSE_BUTTON_RIGHT)
             && insideCanvas(mouseX, mouseY)) {
+            if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+                PortHit port = outputPortAt(mouseX, mouseY);
+                if (port != null) {
+                    graph.disconnect(port.nodeId(), port.port());
+                    pendingWireNode = -1;
+                    status = "Connection removed.";
+                    statusColor = MUTED;
+                    return true;
+                }
+            }
             panning = true;
             return true;
         }
@@ -336,6 +464,10 @@ public final class GrimoireScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (paletteDrag != null && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            paletteMoved |= distanceSquared(mouseX, mouseY, palettePressX, palettePressY) > 16;
+            return true;
+        }
         if (draggingNode >= 0 && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             graph.move(draggingNode, (int) Math.round(screenToWorldX(mouseX) - dragNodeOffsetX),
                 (int) Math.round(screenToWorldY(mouseY) - dragNodeOffsetY));
@@ -353,16 +485,23 @@ public final class GrimoireScreen extends Screen {
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         if (paletteDrag != null && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             if (insideCanvas(mouseX, mouseY)) {
-                SpellGraphDraft.Node added = graph.add(paletteDrag.id(),
-                    (int) Math.round(screenToWorldX(mouseX) - NODE_WIDTH / 2.0D),
-                    (int) Math.round(screenToWorldY(mouseY) - NODE_HEIGHT / 2.0D));
-                if (added != null) selectedNode = added.id();
-                else {
-                    status = "The graph reached its node safety limit.";
-                    statusColor = 0xFFFF7474;
+                addGlyph(paletteDrag, (int)Math.round(screenToWorldX(mouseX) - NODE_WIDTH / 2.0),
+                    (int)Math.round(screenToWorldY(mouseY) - NODE_HEIGHT / 2.0), false);
+            } else if (!paletteMoved && paletteWordAt(mouseX, mouseY) == paletteDrag) {
+                // Click-to-append is optional; dragging still places standalone glyphs.
+                var source = graph.node(pendingWireNode >= 0 ? pendingWireNode : selectedNode);
+                int wx = (int)screenToWorldX(layout.canvas().x() + layout.canvas().w()/2.0) - NODE_WIDTH/2;
+                int wy = (int)screenToWorldY(layout.canvas().y() + layout.canvas().h()/2.0) - NODE_HEIGHT/2;
+                if (source != null) { wx = source.x() + NODE_WIDTH + 38; wy = source.y(); }
+                addGlyph(paletteDrag, wx, wy, true);
+                var added = graph.node(selectedNode);
+                if (added != null && (zoom < 0.35 || !insideCanvas(worldToScreenX(added.x()), worldToScreenY(added.y()))
+                    || !insideCanvas(worldToScreenX(added.x() + NODE_WIDTH), worldToScreenY(added.y() + NODE_HEIGHT)))) {
+                    if (zoom < 0.35) zoom = 0.8;
+                    panX = layout.canvas().w()/2.0 - (added.x() + NODE_WIDTH/2.0)*zoom;
+                    panY = layout.canvas().h()/2.0 - (added.y() + NODE_HEIGHT/2.0)*zoom;
                 }
             }
-            updateInspectorControls();
             paletteDrag = null;
             return true;
         }
@@ -371,19 +510,60 @@ public final class GrimoireScreen extends Screen {
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
+    private void addGlyph(SpellWordPresentation word, int x, int y, boolean append) {
+        int sourceId = pendingWireNode >= 0 ? pendingWireNode : selectedNode;
+        var source = graph.node(sourceId);
+        SpellPort port = pendingWireNode >= 0 ? pendingWirePort : null;
+        if (append && source != null && port == null) {
+            var outputs = WordRegistry.presentation(source.word()).outputs();
+            if (outputs.size() == 1 && graph.edges().stream().noneMatch(e -> e.from() == sourceId && e.port() == outputs.get(0))) port = outputs.get(0);
+        }
+        if (append) {
+            // Keep quick-added glyphs from covering an existing node; manual placement stays free.
+            for (int attempts = 0; attempts < SpellGraphDraft.MAX_NODES; attempts++) {
+                boolean occupied = false;
+                for (var n : graph.nodes()) {
+                    if (Math.abs(n.x()-x) < NODE_WIDTH + 8 && Math.abs(n.y()-y) < NODE_HEIGHT + 8) {
+                        occupied = true; break;
+                    }
+                }
+                if (!occupied) break;
+                y = y + NODE_HEIGHT + 18;
+                if (y > SpellGraphDraft.MAX_COORDINATE) { y = -SpellGraphDraft.MAX_COORDINATE; x -= NODE_WIDTH + 38; }
+            }
+        }
+        var added = graph.add(word.id(), x, y);
+        if (added == null) {
+            status = "The graph reached its node safety limit.";
+            statusColor = 0xFFFF7474;
+            return;
+        }
+        if (source != null && port != null && (append || pendingWireNode >= 0)) {
+            boolean connected = graph.connect(sourceId, port, added.id());
+            pendingWireNode = -1;
+            status = connected ? "Glyph added and connected." : "Glyph added; connection rejected.";
+        } else {
+            status = graph.nodes().size() == 1 ? "Spell start placed." : "Glyph added. Select an output, then an input.";
+        }
+        statusColor = MUTED;
+        selectedNode = added.id();
+        detailScroll = 0;
+        updateInspectorControls();
+    }
+
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
-        if (mouseX < paletteWidth() && mouseY >= paletteListTop() && mouseY < footerTop()) {
+        if (layout.wordList().contains(mouseX, mouseY)) {
             int maximum = Math.max(0, filteredWords().size() - paletteVisibleRows());
-            paletteScroll = Math.max(0, Math.min(maximum, paletteScroll - (int) Math.signum(delta)));
+            paletteScroll = Math.max(0, Math.min(maximum, paletteScroll - (int) Math.signum(delta) * 2));
+            return true;
+        }
+        if (layout.inspectorText().contains(mouseX, mouseY)) {
+            detailScroll = Math.max(0, Math.min(maxDetailScroll(), detailScroll - (int)Math.signum(delta)*24));
             return true;
         }
         if (insideCanvas(mouseX, mouseY)) {
-            double oldWorldX = screenToWorldX(mouseX);
-            double oldWorldY = screenToWorldY(mouseY);
-            zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom * (delta > 0 ? 1.12D : 0.89D)));
-            panX = mouseX - paletteWidth() - oldWorldX * zoom;
-            panY = mouseY - HEADER_HEIGHT - oldWorldY * zoom;
+            if (delta != 0) zoomAt(mouseX, mouseY, delta > 0 ? 1.12 : 0.89);
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, delta);
@@ -406,71 +586,99 @@ public final class GrimoireScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
-        int footer = footerTop();
-        int inspector = inspectorLeft();
-        graphics.fill(0, 0, width, height, 0xF00C0815);
-        graphics.fill(0, 0, paletteWidth(), footer, 0xFF1A1228);
-        graphics.fill(paletteWidth(), 0, inspector, footer, 0xFF100B19);
-        graphics.fill(inspector, 0, width, footer, 0xFF181022);
-        drawGrid(graphics, footer);
-        graphics.fill(0, footer, width, height, 0xFF21162F);
-        graphics.fill(paletteWidth() - 1, 0, paletteWidth() + 1, footer, 0xFFB89452);
-        graphics.fill(inspector - 1, 0, inspector + 1, footer, 0xFFB89452);
-        graphics.fill(0, footer - 1, width, footer + 1, 0xFFB89452);
-        graphics.drawCenteredString(font, "SPELL CANVAS", (paletteWidth() + inspector) / 2, 7, 0xFFD8C8EF);
-        if (paletteOpen && footer > paletteListTop()) {
-            graphics.enableScissor(0, HEADER_HEIGHT, paletteWidth(), footer);
+        graphics.fill(0, 0, width, height, INK);
+        frame(graphics, layout.header(), PANEL);
+        frame(graphics, layout.words(), PANEL);
+        frame(graphics, layout.canvas(), INK);
+        frame(graphics, layout.details(), PANEL);
+        frame(graphics, layout.footer(), PANEL);
+        var c = layout.canvas();
+        if (c.w() > 2 && c.h() > 2) {
+            graphics.enableScissor(c.x()+1, c.y()+1, c.right()-1, c.bottom()-1);
+            drawGrid(graphics);
+            drawConnections(graphics);
+            drawPendingWire(graphics, mouseX, mouseY);
+            drawNodes(graphics, mouseX, mouseY);
+            if (graph.nodes().isEmpty()) {
+                graphics.drawCenteredString(font, trim("Choose a glyph to begin", c.w()-8), c.x()+c.w()/2, c.y()+c.h()/2-5, MUTED);
+            }
+            graphics.disableScissor();
+        }
+        var list = layout.wordList();
+        if (list.visible()) {
+            graphics.enableScissor(list.x(), list.y(), list.right(), list.bottom());
             drawPalette(graphics, mouseX, mouseY);
             graphics.disableScissor();
         }
-        graphics.enableScissor(paletteWidth() + 1, HEADER_HEIGHT, inspector - 1, footer - 1);
-        drawConnections(graphics);
-        drawPendingWire(graphics, mouseX, mouseY);
-        drawNodes(graphics, mouseX, mouseY);
-        graphics.disableScissor();
-        if (inspectorOpen && footer > 65) {
-            graphics.enableScissor(inspector, HEADER_HEIGHT, width, Math.max(HEADER_HEIGHT, footer - 42));
-            drawInspector(graphics);
-            graphics.disableScissor();
-        }
+        drawInspector(graphics);
         drawFooter(graphics);
         updateInspectorControls();
         super.render(graphics, mouseX, mouseY, partialTick);
-        SpellWordPresentation hoveredWord = paletteWordAt(mouseX, mouseY);
-        if (hoveredWord != null && paletteDrag == null) {
-            graphics.renderTooltip(font, Component.literal(hoveredWord.category() + " / "
-                + hoveredWord.subcategory() + " — " + hoveredWord.description()), mouseX, mouseY);
+        // A single short help line when hovering; description is available in Details after placement.
+        var hover = paletteWordAt(mouseX, mouseY);
+        if (hover != null && paletteDrag == null) {
+            graphics.renderTooltip(font, Component.literal(trim(hover.displayName() + " - click or drag", width-24)), mouseX, mouseY);
+        } else if (layout.status().contains(mouseX, mouseY)) {
+            graphics.renderTooltip(font, Component.literal(status), mouseX, mouseY);
+        } else if (insideCanvas(mouseX, mouseY) && paletteDrag == null && draggingNode < 0 && !panning && pendingWireNode < 0) {
+            var port = outputPortAt(mouseX, mouseY);
+            if (port != null) {
+                String path = port.port() == SpellPort.TRUE ? "True path" : port.port() == SpellPort.FALSE ? "False path" : "Next glyph";
+                graphics.renderTooltip(font, Component.literal(trim(path + " - click to link; right-click to unlink", width-24)), mouseX, mouseY);
+            }
         }
-        if (paletteDrag != null) {
-            graphics.fill(mouseX - 48, mouseY - 10, mouseX + 48, mouseY + 10, 0xEE3C285B);
-            graphics.drawCenteredString(font, paletteDrag.glyph() + " " + paletteDrag.displayName(), mouseX,
-                mouseY - 4, 0xFFFFFFFF);
-        }
-    }
-
-    private void drawGrid(GuiGraphics graphics, int footer) {
-        int spacing = Math.max(12, (int) Math.round(32 * zoom));
-        int startX = (int) ((paletteWidth() + panX) % spacing);
-        int startY = (int) ((HEADER_HEIGHT + panY) % spacing);
-        for (int x = startX; x < inspectorLeft(); x += spacing) {
-            if (x >= paletteWidth()) graphics.vLine(x, HEADER_HEIGHT, footer, 0x192D2141);
-        }
-        for (int y = startY; y < footer; y += spacing) {
-            if (y >= HEADER_HEIGHT) graphics.hLine(paletteWidth(), inspectorLeft(), y, 0x192D2141);
+        if (paletteDrag != null && paletteMoved) {
+            int w = Math.min(108, width - 4);
+            int x = Math.max(2, Math.min(width-w-2, mouseX - w/2));
+            int y = Math.max(2, Math.min(height-22, mouseY-10));
+            frame(graphics, new GrimoireLayout.Rect(x, y, w, 20), 0xEE38254D);
+            graphics.drawCenteredString(font, trim(paletteDrag.displayName(), w-8), x+w/2, y+6, TEXT);
         }
     }
 
-    private void drawPalette(GuiGraphics graphics, int mouseX, int mouseY) {
-        List<SpellWordPresentation> filtered = filteredWords();
+    private void frame(GuiGraphics g, GrimoireLayout.Rect r, int fill) {
+        if (!r.visible()) return;
+        g.fill(r.x(), r.y(), r.right(), r.bottom(), fill);
+        g.fill(r.x(), r.y(), r.right(), r.y()+1, GOLD_DIM);
+        g.fill(r.x(), r.bottom()-1, r.right(), r.bottom(), GOLD_DIM);
+        g.fill(r.x(), r.y(), r.x()+1, r.bottom(), GOLD_DIM);
+        g.fill(r.right()-1, r.y(), r.right(), r.bottom(), GOLD_DIM);
+        if (r.w() > 12 && r.h() > 12) {
+            g.hLine(r.x()+1, r.x()+7, r.y()+1, GOLD);
+            g.hLine(r.right()-8, r.right()-2, r.bottom()-2, GOLD);
+        }
+    }
+
+    private void drawGrid(GuiGraphics g) {
+        var c = layout.canvas();
+        int step = Math.max(12, scaled(32));
+        int x0 = c.x() + Math.floorMod((int)panX, step);
+        int y0 = c.y() + Math.floorMod((int)panY, step);
+        for (int x = x0; x < c.right(); x += step)
+            g.vLine(x, c.y(), c.bottom()-1, 0x202D2141);
+        for (int y = y0; y < c.bottom(); y += step)
+            g.hLine(c.x(), c.right()-1, y, 0x202D2141);
+    }
+
+    private void drawPalette(GuiGraphics g, int mouseX, int mouseY) {
+        var r = layout.wordList();
+        var filtered = filteredWords();
+        paletteScroll = Math.max(0, Math.min(paletteScroll, filtered.size()-paletteVisibleRows()));
         for (int visible = 0; visible < paletteVisibleRows(); visible++) {
             int index = paletteScroll + visible;
             if (index >= filtered.size()) break;
-            SpellWordPresentation word = filtered.get(index);
-            int y = paletteListTop() + visible * PALETTE_ROW_HEIGHT;
-            boolean hovered = mouseX >= 5 && mouseX < paletteWidth() - 5 && mouseY >= y && mouseY < y + 19;
-            graphics.fill(5, y, paletteWidth() - 5, y + 19, hovered ? 0xFF4C326C : 0xFF2B1D3E);
-            graphics.drawString(font, trim(word.glyph() + " " + word.displayName(), paletteWidth() - 20), 10, y + 5, 0xFFF0E8FF, false);
-
+            var word = filtered.get(index);
+            int y = r.y() + visible * PALETTE_ROW_HEIGHT;
+            boolean hovered = mouseX >= r.x() && mouseX < r.right() && mouseY >= y && mouseY < y + PALETTE_ROW_HEIGHT-1;
+            g.fill(r.x(), y, r.right()-5, y+PALETTE_ROW_HEIGHT-1, hovered ? 0xFF513368 : 0xFF2B2038);
+            g.drawString(font, word.glyph(), r.x()+4, y+5, VIOLET, false);
+            g.drawString(font, trim(word.displayName(), r.w()-29), r.x()+20, y+5, TEXT, false);
+        }
+        if (filtered.isEmpty()) g.drawString(font, trim("No matching words", r.w()-6), r.x()+3, r.y()+5, MUTED, false);
+        if (filtered.size() > paletteVisibleRows() && r.h() > 1) {
+            int thumb = Math.max(5, r.h()*paletteVisibleRows()/filtered.size());
+            int offset = (r.h()-thumb)*paletteScroll/Math.max(1,filtered.size()-paletteVisibleRows());
+            g.fill(r.right()-3, r.y()+offset, r.right()-1, r.y()+offset+thumb, GOLD);
         }
     }
 
@@ -511,11 +719,18 @@ public final class GrimoireScreen extends Screen {
             int y = worldToScreenY(node.y());
             int w = scaled(NODE_WIDTH);
             int h = scaled(NODE_HEIGHT);
-            graphics.fill(x, y, x + w, y + h, node.id() == selectedNode ? 0xFF5A367C : 0xFF302044);
-            graphics.fill(x, y, x + w, y + 2, node.id() == graph.rootId() ? 0xFFFFCC67 : 0xFF8B62C7);
+            int border = node.id() == selectedNode || node.id() == graph.rootId() ? GOLD : 0xFF756188;
+            if (h < 8 || w < 14) {
+                graphics.fill(x, y, x+w, y+h, border);
+                continue;
+            }
+            graphics.fill(x+2, y, x+w-2, y+h, border);
+            graphics.fill(x, y+2, x+w, y+h-2, border);
+            graphics.fill(x+1, y+2, x+w-1, y+h-2, node.id() == selectedNode ? 0xFF513068 : 0xFF2C203C);
+            graphics.fill(x+3, y+1, x+w-3, y+h-1, node.id() == selectedNode ? 0xFF513068 : 0xFF2C203C);
             SpellWordPresentation presentation = WordRegistry.presentation(node.word());
-            graphics.drawString(font, presentation.glyph() + " " + trim(presentation.displayName(), w - 20),
-                x + 7, y + 7, 0xFFF3ECFF, false);
+            String glyphLabel = presentation.glyph() + " " + presentation.displayName();
+            if (h >= 13 && w >= 22) graphics.drawString(font, trim(glyphLabel, w-14), x+7, y+Math.max(2, (h-8)/2-(h>=31 ? 6 : 0)), TEXT, false);
             if (h >= 31 && w >= 60) {
                 String detail = node.legacyTargeting() ? "Legacy targeting"
                     : presentation.hasPlayerParameter() ? presentation.parameterLabel(node.integerArgument())
@@ -523,15 +738,15 @@ public final class GrimoireScreen extends Screen {
                 graphics.drawString(font, trim(detail, w - 16), x + 7, y + 20, 0xFFB7A5CE, false);
             }
             Point input = inputPoint(node);
-            graphics.fill(input.x() - PORT_RADIUS, input.y() - PORT_RADIUS, input.x() + PORT_RADIUS,
-                input.y() + PORT_RADIUS, 0xFF7B6B91);
+            graphics.fill(input.x() - portRadius(), input.y() - portRadius(), input.x() + portRadius(),
+                input.y() + portRadius(), 0xFF7B6B91);
             for (SpellPort port : presentation.outputs()) {
                 Point output = outputPoint(node, port);
                 int color = portColor(port);
-                graphics.fill(output.x() - PORT_RADIUS, output.y() - PORT_RADIUS,
-                    output.x() + PORT_RADIUS, output.y() + PORT_RADIUS, color);
+                graphics.fill(output.x() - portRadius(), output.y() - portRadius(),
+                    output.x() + portRadius(), output.y() + portRadius(), color);
                 String label = port == SpellPort.TRUE ? "T" : port == SpellPort.FALSE ? "F" : "";
-                if (!label.isEmpty()) {
+                if (!label.isEmpty() && h >= 28) {
                     graphics.drawString(font, label, output.x() - 12, output.y() - 4, color, false);
                 }
             }
@@ -540,80 +755,76 @@ public final class GrimoireScreen extends Screen {
 
     private int portColor(SpellPort port) {
         return port == SpellPort.FALSE ? 0xFFFF6B6B
-            : port == SpellPort.TRUE ? 0xFF55E6A5 : 0xFFB882FF;
+            : port == SpellPort.TRUE ? 0xFF55E6A5 : VIOLET;
     }
 
-    private void drawInspector(GuiGraphics graphics) {
-        int left = inspectorLeft();
-        int textX = left + 10;
-        graphics.drawString(font, "NODE DETAILS", textX, 24, 0xFFD8C8EF, false);
-        SpellGraphDraft.Node node = graph.node(selectedNode);
+    private List<net.minecraft.util.FormattedCharSequence> detailLines() {
+        var node = graph.node(selectedNode);
+        if (node == null) return List.of();
+        var word = WordRegistry.presentation(node.word());
+        String desc = !node.legacyTargeting() ? word.description()
+            : "Legacy targeting. Replace this glyph to use the current targeting rules.";
+        return font.split(Component.literal(desc), Math.max(1, layout.inspectorText().w()-8));
+    }
+
+    private int maxDetailScroll() {
+        return Math.max(0, detailLines().size()*10 + 25 - layout.inspectorText().h());
+    }
+
+    private void drawInspector(GuiGraphics g) {
+        var r = layout.inspectorText();
+        if (!r.visible() || !inspectorOpen) return;
+        g.enableScissor(r.x(), r.y(), r.right(), r.bottom());
+        var node = graph.node(selectedNode);
         if (node == null) {
-            graphics.drawString(font, "No node selected.", textX, 31, 0xFF8F819F, false);
-            return;
-        }
-
-        SpellWordPresentation word = WordRegistry.presentation(node.word());
-        graphics.fill(left + 8, 25, width - 8, 54, 0xFF2B1D3E);
-        graphics.drawString(font, word.glyph(), textX, 34, 0xFFCAA4FF, false);
-        graphics.drawString(font, trim(word.displayName(), inspectorWidth() - 42), textX + 22, 31,
-            0xFFF3ECFF, false);
-        graphics.drawString(font, displayCategory(word.category()) + " / " + displayCategory(word.subcategory()),
-            textX + 22, 43, 0xFFAA98BD, false);
-
-        int y = 65;
-        String description = !node.legacyTargeting() ? word.description()
-            : node.word() == SpellWordId.HOME ? "Legacy HOME can seek a nearby non-caster without a query."
-            : "Legacy query excludes the caster. Replace the glyph to include them.";
-        for (var line : font.split(Component.literal(description), inspectorWidth() - 20)) {
-            graphics.drawString(font, line, textX, y, 0xFFCFC2DC, false);
-            y += 10;
-        }
-        y += 7;
-        graphics.drawString(font, node.id() == graph.rootId() ? "ROOT: Yes" : "ROOT: No",
-            textX, y, node.id() == graph.rootId() ? 0xFFFFCC67 : 0xFF9D8BAB, false);
-        y += 14;
-        if (word.hasPlayerParameter()) {
-            String parameter = word.parameterLabel(node.integerArgument());
-            graphics.drawString(font, parameter, textX, y, 0xFFE4D5F7, false);
-            if (word.parameter().step() > 1) {
-                graphics.drawString(font, "Shift ±1 tick", textX + 90, y, 0xFFAA98BD, false);
-            }
+            g.drawString(font, trim("Select a glyph", r.w()-6), r.x()+3, r.y()+4, MUTED, false);
+        } else {
+            var word = WordRegistry.presentation(node.word());
+            detailScroll = Math.min(detailScroll, maxDetailScroll());
+            int y = r.y()+3-detailScroll;
+            g.drawString(font, trim(word.glyph()+" "+word.displayName(), r.w()-6), r.x()+3, y, GOLD, false);
             y += 14;
+            for (var line : detailLines()) {
+                g.drawString(font, line, r.x()+3, y, TEXT, false);
+                y += 10;
+            }
+            if (node.id() == graph.rootId()) g.drawString(font, "Spell start", r.x()+3, y, GOLD, false);
         }
-
-        long incoming = graph.edges().stream().filter(edge -> edge.to() == node.id()).count();
-        graphics.drawString(font, "INPUT WIRES: " + incoming, textX, y, 0xFFAA98BD, false);
-        y += 14;
-        graphics.drawString(font, "OUTPUTS", textX, y, 0xFFBBA7DC, false);
-        y += 12;
-        for (SpellPort port : word.outputs()) {
-            SpellGraphDraft.Edge edge = graph.edges().stream()
-                .filter(candidate -> candidate.from() == node.id() && candidate.port() == port)
-                .findFirst().orElse(null);
-            SpellGraphDraft.Node targetNode = edge == null ? null : graph.node(edge.to());
-            String target = targetNode == null ? "Not connected" : WordRegistry.presentation(targetNode.word()).displayName();
-            graphics.drawString(font, port.name() + " → " + trim(target, inspectorWidth() - 78),
-                textX, y, portColor(port), false);
-            y += 12;
+        g.disableScissor();
+        if (node != null) {
+            var word = WordRegistry.presentation(node.word());
+            var pr = layout.parameter();
+            if (word.hasPlayerParameter() && pr.visible()) {
+                g.drawCenteredString(font, trim(word.parameterLabel(node.integerArgument()), pr.w()-46),
+                    pr.x()+pr.w()/2, pr.y()+Math.max(0,(pr.h()-8)/2), TEXT);
+            }
         }
     }
 
-    private void drawFooter(GuiGraphics graphics) {
-        int top = footerTop();
-        SpellGraphAnalysis.Summary summary = SpellGraphAnalysis.summarize(graph);
-
-        String mana = summary.informationalManaCost() < 0 ? "unquoted" : String.valueOf(summary.informationalManaCost());
-        graphics.drawString(font, trim("Mana: " + mana + " | " + status, Math.max(1, width - 16)), 8, top + 4, statusColor, false);
+    private void drawFooter(GuiGraphics g) {
+        var r = layout.status();
+        if (!r.visible()) return;
+        // The quote remains informational; authoritative validation happens on save/cast.
+        String key = SpellGraphCodec.encode(graph);
+        if (!key.equals(summaryKey) || summary == null) {
+            summaryKey = key;
+            summary = SpellGraphAnalysis.summarize(graph);
+        }
+        String mana = summary.informationalManaCost() < 0 ? "Mana: --" : "Mana: " + summary.informationalManaCost();
+        String loose = summary.disconnectedNodes() > 0 ? " | " + summary.disconnectedNodes() + " loose" : "";
+        String line = mana + loose + "  |  " + status;
+        g.enableScissor(r.x(), r.y(), r.right(), r.bottom());
+        g.drawString(font, trim(line, r.w()-2), r.x(), r.y()+Math.max(0,(r.h()-8)/2), statusColor, false);
+        g.disableScissor();
     }
 
     private SpellWordPresentation paletteWordAt(double mouseX, double mouseY) {
-        if (!paletteOpen || mouseX < 5 || mouseX >= paletteWidth() - 5 || mouseY < paletteListTop() || mouseY >= footerTop()) return null;
-        int visible = (int) ((mouseY - paletteListTop()) / PALETTE_ROW_HEIGHT);
-        List<SpellWordPresentation> filtered = filteredWords();
+        if (!layout.wordList().contains(mouseX, mouseY)) return null;
+        int visible = (int)((mouseY-layout.wordList().y())/PALETTE_ROW_HEIGHT);
+        var filtered = filteredWords();
         if (visible >= paletteVisibleRows()) return null;
-        int index = paletteScroll + visible;
-        return index >= 0 && index < filtered.size() ? filtered.get(index) : null;
+        int i = paletteScroll + visible;
+        return i >= 0 && i < filtered.size() ? filtered.get(i) : null;
     }
 
     private int nodeAt(double mouseX, double mouseY) {
@@ -629,19 +840,27 @@ public final class GrimoireScreen extends Screen {
     }
 
     private int inputNodeAt(double mouseX, double mouseY) {
+        if (scaled(NODE_HEIGHT) < 8) return -1;
+        int hit = -1;
+        double best = (portRadius()+2)*(portRadius()+2);
         for (SpellGraphDraft.Node node : graph.nodes()) {
             Point point = inputPoint(node);
-            if (distanceSquared(mouseX, mouseY, point.x(), point.y()) <= 64) return node.id();
+            double d = distanceSquared(mouseX, mouseY, point.x(), point.y());
+            if (d <= best) { best = d; hit = node.id(); }
         }
-        return -1;
+        return hit;
     }
 
     private PortHit outputPortAt(double mouseX, double mouseY) {
+        if (scaled(NODE_HEIGHT) < 8) return null;
+        PortHit hit = null;
+        double best = (portRadius()+2)*(portRadius()+2);
         for (SpellGraphDraft.Node node : graph.nodes()) for (SpellPort port : WordRegistry.presentation(node.word()).outputs()) {
             Point point = outputPoint(node, port);
-            if (distanceSquared(mouseX, mouseY, point.x(), point.y()) <= 64) return new PortHit(node.id(), port);
+            double d = distanceSquared(mouseX, mouseY, point.x(), point.y());
+            if (d <= best) { best = d; hit = new PortHit(node.id(), port); }
         }
-        return null;
+        return hit;
     }
 
     private Point inputPoint(SpellGraphDraft.Node node) {
@@ -656,13 +875,13 @@ public final class GrimoireScreen extends Screen {
     }
 
     private boolean insideCanvas(double x, double y) {
-        return x >= paletteWidth() && x < inspectorLeft() && y >= HEADER_HEIGHT && y < footerTop();
+        return layout.canvas().contains(x, y);
     }
 
     private int worldToScreenX(int worldX) { return (int) Math.round(paletteWidth() + panX + worldX * zoom); }
-    private int worldToScreenY(int worldY) { return (int) Math.round(HEADER_HEIGHT + panY + worldY * zoom); }
+    private int worldToScreenY(int worldY) { return (int) Math.round(headerTop() + panY + worldY * zoom); }
     private double screenToWorldX(double screenX) { return (screenX - paletteWidth() - panX) / zoom; }
-    private double screenToWorldY(double screenY) { return (screenY - HEADER_HEIGHT - panY) / zoom; }
+    private double screenToWorldY(double screenY) { return (screenY - headerTop() - panY) / zoom; }
     private int scaled(int value) { return Math.max(1, (int) Math.round(value * zoom)); }
     private static double distanceSquared(double x1, double y1, double x2, double y2) {
         double x = x1 - x2;
@@ -670,10 +889,12 @@ public final class GrimoireScreen extends Screen {
         return x * x + y * y;
     }
     private String trim(String text, int maximumWidth) {
-        return font.width(text) <= maximumWidth ? text : font.plainSubstrByWidth(text, Math.max(1, maximumWidth - 8)) + "…";
+        if (maximumWidth <= 0) return "";
+        return font.width(text) <= maximumWidth ? text : font.plainSubstrByWidth(text, Math.max(0, maximumWidth - font.width("…"))) + "…";
     }
 
     @Override public boolean isPauseScreen() { return false; }
     private record Point(int x, int y) {}
     private record PortHit(int nodeId, SpellPort port) {}
 }
+
